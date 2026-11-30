@@ -5,6 +5,6 @@
   <arc.pin.temperature_in>temperature_in</arc.pin.temperature_in>
   <arc.pin.power_value_in>power_value_in</arc.pin.power_value_in>
   <arc.pin.load_value_in>load_value_in</arc.pin.load_value_in>
+  <arc.pin.fuel_in>fuel_in</arc.pin.fuel_in>
   <arc.pin.condition_in>condition_in</arc.pin.condition_in>
-  <arc.pin.fuel_percentage_in>fuel_percentage_in</arc.pin.fuel_percentage_in>
 </infotexts>

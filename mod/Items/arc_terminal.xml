@@ -56,9 +56,9 @@
       <input name="meltdown_warning_in" displayname="connection.meltdownwarning" />
       <input name="power_value_in" displayname="arc.pin.power_value_in" />
       <input name="load_value_in" displayname="arc.pin.load_value_in" />
-      <input name="fuel_in" displayname="connection.availablefuelout" />
+      <input name="fuel_in" displayname="arc.pin.fuel_in" />
       <input name="condition_in" displayname="arc.pin.condition_in" />
-      <input name="fuel_percentage_in" displayname="arc.pin.fuel_percentage_in" />
+      <input name="fuel_percentage_in" displayname="connection.fuelpercentageout" />
       <output name="shutdown" displayname="connection.shutdown" />
       <output name="set_fissionrate" displayname="connection.setfissionrate" />
       <output name="set_turbineoutput" displayname="connection.setturbineoutput" />

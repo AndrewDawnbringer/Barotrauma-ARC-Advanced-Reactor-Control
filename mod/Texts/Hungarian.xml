@@ -5,6 +5,6 @@
   <arc.pin.temperature_in>hőmérséklet_be</arc.pin.temperature_in>
   <arc.pin.power_value_in>termelés_be</arc.pin.power_value_in>
   <arc.pin.load_value_in>terhelés_be</arc.pin.load_value_in>
+  <arc.pin.fuel_in>üzemanyag_be</arc.pin.fuel_in>
   <arc.pin.condition_in>kondíció_be</arc.pin.condition_in>
-  <arc.pin.fuel_percentage_in>hátralévő_üzemanyag_százalék_be</arc.pin.fuel_percentage_in>
 </infotexts>

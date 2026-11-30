@@ -101,9 +101,9 @@ Inputs:
 | `meltdown_warning_in` | `connection.meltdownwarning` | From the reactor's `meltdown_warning` output. |
 | `power_value_in` | `arc.pin.power_value_in` | From the reactor's `power_value_out` output. |
 | `load_value_in` | `arc.pin.load_value_in` | From the reactor's `load_value_out` output. |
-| `fuel_in` | `connection.availablefuelout` | From the reactor's `fuel_out` output. |
+| `fuel_in` | `arc.pin.fuel_in` | From the reactor's `fuel_out` output. |
 | `condition_in` | `arc.pin.condition_in` | From the reactor's `condition_out` output. |
-| `fuel_percentage_in` | `arc.pin.fuel_percentage_in` | From the reactor's `fuel_percentage_left` output. |
+| `fuel_percentage_in` | `connection.fuelpercentageout` | From the reactor's `fuel_percentage_left` output. |
 
 Outputs toward the reactor:
 
@@ -115,7 +115,7 @@ Outputs toward the reactor:
 
 The remaining outputs (state, alarms, measured values) are in section 13.
 
-The 7 signal inputs are in the same order as the vanilla reactor's matching outputs, and the 3 control outputs are in the same order as the reactor's matching inputs. Display names reuse the vanilla `connection.*` text keys when the vanilla label is not an "out" name (`power_in`, `meltdown_warning_in`, `fuel_in`, and the 3 control outputs). Inputs whose vanilla label is an "out" name (`temperature_in`, `power_value_in`, `load_value_in`, `condition_in`, `fuel_percentage_in`) use custom `arc.pin.*` keys: English is the vanilla word with `_in` instead of `_out` (same casing), Hungarian uses `_be` instead of `_ki` (for fuel percentage, `hátralévő_üzemanyag_százalék_be`).
+The 7 signal inputs are in the same order as the vanilla reactor's matching outputs, and the 3 control outputs are in the same order as the reactor's matching inputs. Display names reuse the vanilla `connection.*` text keys when the vanilla label should stay as-is (`power_in`, `meltdown_warning_in`, `fuel_percentage_in` as `connection.fuelpercentageout`, and the 3 control outputs). Inputs whose vanilla label is an "out" name (`temperature_in`, `power_value_in`, `load_value_in`, `fuel_in`, `condition_in`) use custom `arc.pin.*` keys: English is the vanilla word with `_in` instead of `_out` (same casing), Hungarian uses `_be` instead of `_ki`.
 
 Input names end in `_in` because pin names must be unique on an item, and ARC has its own `temperature_out` output.
 
@@ -166,9 +166,9 @@ Endy's decision: the plugin reads the reactor directly, but **the terminal must 
     <input name="meltdown_warning_in" displayname="connection.meltdownwarning"/>
     <input name="power_value_in" displayname="arc.pin.power_value_in"/>
     <input name="load_value_in" displayname="arc.pin.load_value_in"/>
-    <input name="fuel_in" displayname="connection.availablefuelout"/>
+    <input name="fuel_in" displayname="arc.pin.fuel_in"/>
     <input name="condition_in" displayname="arc.pin.condition_in"/>
-    <input name="fuel_percentage_in" displayname="arc.pin.fuel_percentage_in"/>
+    <input name="fuel_percentage_in" displayname="connection.fuelpercentageout"/>
     <output name="shutdown" displayname="connection.shutdown"/>
     <output name="set_fissionrate" displayname="connection.setfissionrate"/>
     <output name="set_turbineoutput" displayname="connection.setturbineoutput"/>

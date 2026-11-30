@@ -1,0 +1,731 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.Reflection;
+using System.Text;
+using Barotrauma;
+using Barotrauma.Items.Components;
+
+namespace ARC;
+
+public partial class ArcTerminal
+{
+    private const float TargetTemperature = 50f;
+    private const float HeatProtectReduceCelsius = 55f;
+    private const float HeatProtectTripCelsius = 59f;
+    private const float MeltdownProtectCelsius = 69f;
+    private const float RestartMaxCelsius = 45f;
+    private const float CommandsPerSecond = 5f;
+    private const float DegradedFollowRate = 0.5f;
+    private const float LimitedTurbinePercent = 25f;
+
+    // First terminal to obtain valid wiring keeps the reactor (SPEC 7.1).
+    private static readonly Dictionary<ushort, ArcTerminal> ReactorOwners = new();
+
+    private static readonly FieldInfo? UnsentChangesField =
+        typeof(ReactorBase).GetField("unsentChanges", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+
+    // SPEC 6.2 defaults: master off, mode auto, heat protection on, autorestart off, limit off.
+    internal static float GetReactorMaxOutput(Reactor reactor)
+    {
+        MethodInfo? method = typeof(ReactorBase).GetMethod(
+            "GetMaxOutput",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        if (method?.Invoke(reactor, null) is float value)
+        {
+            return value;
+        }
+        return reactor.MaxPowerOutput;
+    }
+    private bool _masterOn;
+    private bool _autoMode = true;
+    private bool _heatProtectionOn = true;
+    private bool _autoRestart;
+    private float? _outputLimitKw;
+    private float _manualFission;
+    private float _manualTurbine;
+    private bool _protectionLock;
+    private bool _warnedBroken;
+    private bool _warnedLimited;
+    private bool _warnedDegraded;
+    private readonly Dictionary<ushort, bool> _warnedTwoTerminals = new();
+    private readonly Queue<double> _commandTimes = new();
+    private readonly HashSet<ushort> _reduceWarnShown = new();
+
+    private void UpdateControl(float deltaTime)
+    {
+        List<Reactor> wired = GetWiredReactors();
+        ReleaseLostOwnership(wired);
+
+        if (!_masterOn)
+        {
+            return;
+        }
+
+        if (Item.ConditionPercentage <= 0f)
+        {
+            ColdShutdown(wired, announceBroken: true);
+            return;
+        }
+
+        if (!HasPower)
+        {
+            // SPEC 4.3 / 4.8.2: power loss while in control -> cold shutdown and lock.
+            // A Harmony patch is still required to keep the console locked; we apply
+            // the shutdown every frame while this component is updating (updatewheninactive).
+            if (wired.Count > 0)
+            {
+                ColdShutdown(wired, announceBroken: false);
+            }
+            return;
+        }
+
+        if (_protectionLock)
+        {
+            HoldShutdown(wired);
+            if (_autoRestart && Hottest(wired) < RestartMaxCelsius)
+            {
+                _protectionLock = false;
+            }
+            else
+            {
+                return;
+            }
+        }
+
+        float condition = Item.ConditionPercentage;
+        if (condition < 20f)
+        {
+            if (!_warnedLimited)
+            {
+                WriteLine(T("arc.cond.reduced", ("x", condition.ToString("0", CultureInfo.InvariantCulture))));
+                _warnedLimited = true;
+            }
+            ApplyLimitedOperation(wired, deltaTime);
+            return;
+        }
+        _warnedLimited = false;
+
+        if (condition < 50f && !_warnedDegraded)
+        {
+            WriteLine(T("arc.cond.degraded", ("x", condition.ToString("0", CultureInfo.InvariantCulture))));
+            _warnedDegraded = true;
+        }
+        if (condition >= 50f)
+        {
+            _warnedDegraded = false;
+        }
+
+        // Protections first (SPEC 7.2), even in manual mode (7.5).
+        if (ApplyProtections(wired))
+        {
+            return;
+        }
+
+        var owned = new List<Reactor>();
+        foreach (Reactor reactor in wired)
+        {
+            if (TryOwn(reactor))
+            {
+                owned.Add(reactor);
+            }
+        }
+
+        if (owned.Count == 0)
+        {
+            return;
+        }
+
+        if (_autoMode)
+        {
+            ApplyAutomatic(owned, deltaTime, degraded: condition < 50f);
+        }
+        else
+        {
+            ApplyManual(owned, deltaTime, degraded: condition < 50f);
+        }
+    }
+
+    private void ReleaseLostOwnership(List<Reactor> stillWired)
+    {
+        var wiredItems = new HashSet<ushort>();
+        foreach (Reactor reactor in stillWired)
+        {
+            wiredItems.Add(reactor.Item.ID);
+        }
+
+        List<ushort> drop = new();
+        foreach (var pair in ReactorOwners)
+        {
+            if (pair.Value == this && !wiredItems.Contains(pair.Key))
+            {
+                drop.Add(pair.Key);
+            }
+        }
+        foreach (ushort id in drop)
+        {
+            ReactorOwners.Remove(id);
+            _warnedTwoTerminals.Remove(id);
+        }
+    }
+
+    private bool TryOwn(Reactor reactor)
+    {
+        ushort id = reactor.Item.ID;
+        if (ReactorOwners.TryGetValue(id, out ArcTerminal? owner) && owner != this && owner._masterOn)
+        {
+            if (!_warnedTwoTerminals.ContainsKey(id))
+            {
+                _warnedTwoTerminals[id] = true;
+                WriteLine(T("arc.warn.twoterminals", ("n", DisplayIndex(reactor).ToString(CultureInfo.InvariantCulture))));
+            }
+            return false;
+        }
+        ReactorOwners[id] = this;
+        return true;
+    }
+
+    private bool ApplyProtections(List<Reactor> wired)
+    {
+        bool tripped = false;
+        foreach (Reactor reactor in wired)
+        {
+            if (!TryOwn(reactor) && !IsOwnedByThis(reactor))
+            {
+                continue;
+            }
+
+            float t = reactor.Temperature;
+            bool meltdown = t >= MeltdownProtectCelsius || reactor.TemperatureCritical;
+            if (meltdown)
+            {
+                ShutdownReactor(reactor);
+                tripped = true;
+                WriteLine(T("arc.mp.trip",
+                    ("n", DisplayIndex(reactor).ToString(CultureInfo.InvariantCulture)),
+                    ("t", t.ToString("0", CultureInfo.InvariantCulture))));
+                continue;
+            }
+
+            bool hpForced = Item.ConditionPercentage <= 0f;
+            if ((_heatProtectionOn || hpForced) && t >= HeatProtectTripCelsius)
+            {
+                ShutdownReactor(reactor);
+                tripped = true;
+                WriteLine(T("arc.hp.trip",
+                    ("n", DisplayIndex(reactor).ToString(CultureInfo.InvariantCulture)),
+                    ("t", t.ToString("0", CultureInfo.InvariantCulture))));
+            }
+        }
+
+        if (tripped)
+        {
+            _protectionLock = true;
+        }
+        return tripped;
+    }
+
+    private bool IsOwnedByThis(Reactor reactor)
+    {
+        return ReactorOwners.TryGetValue(reactor.Item.ID, out ArcTerminal? owner) && owner == this;
+    }
+
+    private void ApplyAutomatic(List<Reactor> owned, float deltaTime, bool degraded)
+    {
+        // Group by grid (SPEC 4.5 / 7.4).
+        var groups = new List<List<Reactor>>();
+        foreach (Reactor reactor in owned)
+        {
+            GridInfo? grid = FindConnection(reactor.Item, "power_out")?.Grid;
+            List<Reactor>? list = null;
+            foreach (List<Reactor> existing in groups)
+            {
+                GridInfo? existingGrid = FindConnection(existing[0].Item, "power_out")?.Grid;
+                if (ReferenceEquals(existingGrid, grid))
+                {
+                    list = existing;
+                    break;
+                }
+            }
+            if (list == null)
+            {
+                list = new List<Reactor>();
+                groups.Add(list);
+            }
+            list.Add(reactor);
+        }
+
+        foreach (List<Reactor> group in groups)
+        {
+            ApplyAutomaticGroup(group, deltaTime, degraded);
+        }
+    }
+
+    private void ApplyAutomaticGroup(List<Reactor> group, float deltaTime, bool degraded)
+    {
+        var participants = new List<Reactor>();
+        foreach (Reactor reactor in group)
+        {
+            if (reactor.Item.ConditionPercentage <= 0f)
+            {
+                ShutdownReactor(reactor);
+                continue;
+            }
+            float fuel = Math.Max(0f, reactor.AvailableFuel);
+            if (fuel <= 0f)
+            {
+                // Fuel-limited: drop out of the shared load (SPEC 7.4.4).
+                SetReactor(reactor, fission: 0f, turbine: 0f, powerOn: true, deltaTime, degraded);
+                continue;
+            }
+            participants.Add(reactor);
+        }
+
+        if (participants.Count == 0)
+        {
+            return;
+        }
+
+        float sumMax = 0f;
+        foreach (Reactor reactor in participants)
+        {
+            sumMax += Math.Max(0f, GetReactorMaxOutput(reactor));
+        }
+
+        float load = GetGridLoad(participants[0]) ?? 0f;
+        if (_outputLimitKw is float cap && cap >= 0f)
+        {
+            load = Math.Min(load, cap);
+        }
+
+        float u = sumMax > 0f ? Math.Clamp(load / sumMax, 0f, 1f) : 0f;
+
+        foreach (Reactor reactor in participants)
+        {
+            float fuel = Math.Max(0.0001f, reactor.AvailableFuel);
+            float capFission = Math.Min(100f, fuel);
+            float tMax = Math.Min(100f, Math.Max(0f, capFission * fuel / TargetTemperature - TargetTemperature));
+            float turbineSet = Math.Min(100f * u, tMax);
+
+            // Heat protection starts reducing fission at 55 C (SPEC 9.2), before the 59 C trip.
+            float fission = FissionFor(reactor, fuel, capFission);
+            if ((_heatProtectionOn || Item.ConditionPercentage <= 0f) && reactor.Temperature >= HeatProtectReduceCelsius)
+            {
+                float span = HeatProtectTripCelsius - HeatProtectReduceCelsius;
+                float scale = span > 0f ? Math.Clamp((HeatProtectTripCelsius - reactor.Temperature) / span, 0f, 1f) : 0f;
+                fission *= scale;
+                if (_reduceWarnShown.Add(reactor.Item.ID))
+                {
+                    WriteLine(T("arc.hp.warn",
+                        ("n", DisplayIndex(reactor).ToString(CultureInfo.InvariantCulture)),
+                        ("t", reactor.Temperature.ToString("0", CultureInfo.InvariantCulture))));
+                }
+            }
+            else
+            {
+                _reduceWarnShown.Remove(reactor.Item.ID);
+            }
+
+            SetReactor(reactor, fission, turbineSet, powerOn: true, deltaTime, degraded);
+        }
+    }
+
+    private static float FissionFor(Reactor reactor, float fuel, float capFission)
+    {
+        // From the actual turbine output, not the setpoint (SPEC 7.3.1).
+        float fission = TargetTemperature * (reactor.TurbineOutput + TargetTemperature) / fuel
+            + 0.5f * TargetTemperature * (TargetTemperature - reactor.Temperature) / fuel;
+        return Math.Clamp(fission, 0f, capFission);
+    }
+
+    private void ApplyLimitedOperation(List<Reactor> wired, float deltaTime)
+    {
+        foreach (Reactor reactor in wired)
+        {
+            if (!TryOwn(reactor))
+            {
+                continue;
+            }
+            if (reactor.Item.ConditionPercentage <= 0f)
+            {
+                ShutdownReactor(reactor);
+                continue;
+            }
+            float fuel = Math.Max(0.0001f, reactor.AvailableFuel);
+            float capFission = Math.Min(100f, fuel);
+            // Temporary actual turbine around the limited setpoint so fission holds ~50 C.
+            float fission = TargetTemperature * (LimitedTurbinePercent + TargetTemperature) / fuel
+                + 0.5f * TargetTemperature * (TargetTemperature - reactor.Temperature) / fuel;
+            fission = Math.Clamp(fission, 0f, capFission);
+            SetReactor(reactor, fission, LimitedTurbinePercent, powerOn: true, deltaTime, degraded: false);
+        }
+    }
+
+    private void ApplyManual(List<Reactor> owned, float deltaTime, bool degraded)
+    {
+        foreach (Reactor reactor in owned)
+        {
+            SetReactor(reactor, _manualFission, _manualTurbine, powerOn: reactor.PowerOn, deltaTime, degraded);
+        }
+    }
+
+    private void ColdShutdown(List<Reactor> wired, bool announceBroken)
+    {
+        _protectionLock = true;
+        foreach (Reactor reactor in wired)
+        {
+            if (TryOwn(reactor) || IsOwnedByThis(reactor))
+            {
+                ShutdownReactor(reactor);
+            }
+        }
+        if (announceBroken && !_warnedBroken)
+        {
+            _warnedBroken = true;
+            WriteLine(T("arc.cond.broken"));
+        }
+    }
+
+    private void HoldShutdown(List<Reactor> wired)
+    {
+        foreach (Reactor reactor in wired)
+        {
+            if (TryOwn(reactor) || IsOwnedByThis(reactor))
+            {
+                ShutdownReactor(reactor);
+            }
+        }
+    }
+
+    private static void ShutdownReactor(Reactor reactor)
+    {
+        SetReactorImmediate(reactor, 0f, 0f, powerOn: false);
+    }
+
+    private void SetReactor(Reactor reactor, float fission, float turbine, bool powerOn, float deltaTime, bool degraded)
+    {
+        if (degraded)
+        {
+            // SPEC 4.8.1 [proposal] ±5 pp tracking error is not applied; follow speed is half.
+            float rate = DegradedFollowRate * 100f * Math.Max(deltaTime, 0f);
+            fission = Approach(reactor.FissionRate, fission, rate);
+            turbine = Approach(reactor.TurbineOutput, turbine, rate);
+        }
+        SetReactorImmediate(reactor, fission, turbine, powerOn);
+    }
+
+    private static float Approach(float current, float target, float maxDelta)
+    {
+        if (maxDelta <= 0f)
+        {
+            return current;
+        }
+        float d = target - current;
+        if (Math.Abs(d) <= maxDelta)
+        {
+            return target;
+        }
+        return current + Math.Sign(d) * maxDelta;
+    }
+
+    private static void SetReactorImmediate(Reactor reactor, float fission, float turbine, bool powerOn)
+    {
+        fission = Math.Clamp(fission, 0f, 100f);
+        turbine = Math.Clamp(turbine, 0f, 100f);
+        // Direct write (SPEC 7.3.6, 4.4.5): do not send on the control pins.
+        reactor.FissionRate = fission;
+        reactor.TurbineOutput = turbine;
+        reactor.TargetFissionRate = fission;
+        reactor.TargetTurbineOutput = turbine;
+        reactor.PowerOn = powerOn;
+        reactor.AutoTemp = false;
+        UnsentChangesField?.SetValue(reactor, true);
+    }
+
+    private int DisplayIndex(Reactor reactor)
+    {
+        List<Reactor> wired = GetWiredReactors();
+        int i = wired.IndexOf(reactor);
+        return i >= 0 ? i + 1 : 1;
+    }
+
+    private static float Hottest(List<Reactor> wired)
+    {
+        float t = 0f;
+        foreach (Reactor reactor in wired)
+        {
+            t = Math.Max(t, reactor.Temperature);
+        }
+        return t;
+    }
+
+    private void HandleCommandLine(string raw)
+    {
+        if (raw.Length > 200)
+        {
+            raw = raw[..200];
+        }
+
+        string[] parts = SplitCommand(raw);
+        if (parts.Length == 0)
+        {
+            return;
+        }
+
+        string head = parts[0].ToLowerInvariant();
+        if (head != "arc" && head != "help")
+        {
+            return;
+        }
+
+        double now = DateTime.UtcNow.TimeOfDay.TotalSeconds;
+        while (_commandTimes.Count > 0 && now - _commandTimes.Peek() > 1.0)
+        {
+            _commandTimes.Dequeue();
+        }
+        if (_commandTimes.Count >= CommandsPerSecond)
+        {
+            WriteLine(T("arc.cmd.ratelimit"));
+            return;
+        }
+        _commandTimes.Enqueue(now);
+
+        if (head == "help" && parts.Length == 1)
+        {
+            WriteLine(T("arc.cmd.help"));
+            return;
+        }
+
+        string cmd = head == "help" ? "help" : (parts.Length > 1 ? parts[1].ToLowerInvariant() : "help");
+        string? arg = null;
+        if (head == "arc" && parts.Length > 2)
+        {
+            arg = parts[2];
+        }
+        else if (head == "help" && parts.Length > 1)
+        {
+            cmd = "help";
+            arg = parts[1];
+        }
+        else if (head == "arc" && parts.Length == 2 && parts[1].Equals("help", StringComparison.OrdinalIgnoreCase) is false)
+        {
+            arg = null;
+        }
+        if (head == "arc" && parts.Length > 1 && parts[1].Equals("help", StringComparison.OrdinalIgnoreCase))
+        {
+            cmd = "help";
+            arg = parts.Length > 2 ? parts[2] : null;
+        }
+
+        ExecuteCommand(cmd, arg);
+    }
+
+    private static string[] SplitCommand(string raw)
+    {
+        return raw.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    private void ExecuteCommand(string cmd, string? arg)
+    {
+        switch (cmd)
+        {
+            case "help":
+                WriteLine(arg == null ? T("arc.cmd.help") : HelpFor(arg));
+                break;
+            case "status":
+                WriteStatus();
+                break;
+            case "on":
+                _masterOn = true;
+                WriteLine(T("arc.cmd.on"));
+                break;
+            case "off":
+                _masterOn = false;
+                _protectionLock = false;
+                WriteLine(T("arc.cmd.off"));
+                break;
+            case "auto":
+                _autoMode = true;
+                WriteLine(T("arc.cmd.auto"));
+                break;
+            case "manual":
+                _autoMode = false;
+                WriteLine(T("arc.cmd.manual"));
+                break;
+            case "fission":
+                SetManual("fission", arg, ref _manualFission);
+                break;
+            case "turbine":
+                SetManual("turbine", arg, ref _manualTurbine);
+                break;
+            case "limit":
+                SetLimit(arg);
+                break;
+            case "hp":
+                SetFlag(arg, ref _heatProtectionOn, "arc.cmd.hp.on", "arc.cmd.hp.off");
+                break;
+            case "restart":
+                DoRestart();
+                break;
+            case "autorestart":
+                SetFlag(arg, ref _autoRestart, "arc.cmd.autorestart.on", "arc.cmd.autorestart.off");
+                break;
+            default:
+                WriteLine(T("arc.cmd.unknown"));
+                break;
+        }
+    }
+
+    private static string HelpFor(string name)
+    {
+        string key = "arc.help." + name.Trim().ToLowerInvariant();
+        string text = T(key);
+        return text == key ? T("arc.cmd.unknown") : text;
+    }
+
+    private void SetManual(string what, string? arg, ref float target)
+    {
+        if (_autoMode)
+        {
+            WriteLine(T("arc.cmd.needmanual"));
+            return;
+        }
+        if (string.IsNullOrEmpty(arg))
+        {
+            WriteLine(T("arc.cmd.value", ("v", target.ToString("0.##", CultureInfo.InvariantCulture) + "%")));
+            return;
+        }
+        if (!TryParseNumber(arg, out float value) || value < 0f || value > 100f)
+        {
+            WriteLine(T("arc.cmd.badinput", ("hint", "Use a number from 0 to 100.")));
+            return;
+        }
+        target = value;
+        WriteLine(T("arc.cmd.value", ("v", target.ToString("0.##", CultureInfo.InvariantCulture) + "%")));
+    }
+
+    private void SetLimit(string? arg)
+    {
+        if (string.IsNullOrEmpty(arg))
+        {
+            WriteLine(_outputLimitKw is float kw
+                ? T("arc.cmd.limit.on", ("kw", kw.ToString("0.##", CultureInfo.InvariantCulture)))
+                : T("arc.cmd.limit.off"));
+            return;
+        }
+        if (arg.Equals("off", StringComparison.OrdinalIgnoreCase))
+        {
+            _outputLimitKw = null;
+            WriteLine(T("arc.cmd.limit.off"));
+            return;
+        }
+        if (!TryParseNumber(arg, out float value) || value < 0f)
+        {
+            WriteLine(T("arc.cmd.badinput", ("hint", "Use a kW value, or off.")));
+            return;
+        }
+        _outputLimitKw = value;
+        WriteLine(T("arc.cmd.limit.on", ("kw", value.ToString("0.##", CultureInfo.InvariantCulture))));
+    }
+
+    private void SetFlag(string? arg, ref bool flag, string onKey, string offKey)
+    {
+        if (string.IsNullOrEmpty(arg))
+        {
+            WriteLine(T(flag ? onKey : offKey));
+            return;
+        }
+        if (arg.Equals("on", StringComparison.OrdinalIgnoreCase))
+        {
+            flag = true;
+            WriteLine(T(onKey));
+            return;
+        }
+        if (arg.Equals("off", StringComparison.OrdinalIgnoreCase))
+        {
+            flag = false;
+            WriteLine(T(offKey));
+            return;
+        }
+        WriteLine(T("arc.cmd.badinput", ("hint", "Use on or off.")));
+    }
+
+    private void DoRestart()
+    {
+        if (!_masterOn)
+        {
+            WriteLine(T("arc.cmd.needon"));
+            return;
+        }
+        if (!_protectionLock)
+        {
+            WriteLine(T("arc.cmd.restart.none"));
+            return;
+        }
+        float t = Hottest(GetWiredReactors());
+        if (t >= RestartMaxCelsius)
+        {
+            WriteLine(T("arc.cmd.restart.wait", ("t", t.ToString("0", CultureInfo.InvariantCulture))));
+            return;
+        }
+        _protectionLock = false;
+        _warnedBroken = false;
+        WriteLine(T("arc.cmd.restart.ok"));
+    }
+
+    private void WriteStatus()
+    {
+        var report = GetWiringReport();
+        var wired = new List<Reactor>();
+        var sb = new StringBuilder();
+        sb.AppendLine(T("arc.status.header",
+            ("master", _masterOn ? "on" : "off"),
+            ("mode", _autoMode ? "auto" : "manual"),
+            ("n", report.Count(r => r.Missing.Count == 0).ToString(CultureInfo.InvariantCulture))));
+        if (!HasPower)
+        {
+            sb.AppendLine(T("arc.status.nopower"));
+        }
+        if (_protectionLock)
+        {
+            sb.AppendLine(T("arc.status.tripped"));
+        }
+        if (_outputLimitKw is float kw)
+        {
+            sb.AppendLine(T("arc.status.limit", ("kw", kw.ToString("0.##", CultureInfo.InvariantCulture))));
+        }
+
+        int n = 0;
+        bool anyWired = false;
+        foreach (var (reactor, missing) in report)
+        {
+            n++;
+            if (missing.Count > 0)
+            {
+                sb.AppendLine(T("arc.wiring.missing",
+                    ("n", n.ToString(CultureInfo.InvariantCulture)),
+                    ("pins", string.Join(", ", missing))));
+                continue;
+            }
+            anyWired = true;
+            wired.Add(reactor);
+            sb.AppendLine(T("arc.status.reactor",
+                ("n", n.ToString(CultureInfo.InvariantCulture)),
+                ("t", reactor.Temperature.ToString("0", CultureInfo.InvariantCulture)),
+                ("f", reactor.FissionRate.ToString("0", CultureInfo.InvariantCulture)),
+                ("u", reactor.TurbineOutput.ToString("0", CultureInfo.InvariantCulture)),
+                ("fuel", reactor.AvailableFuel.ToString("0", CultureInfo.InvariantCulture)),
+                ("c", reactor.Item.ConditionPercentage.ToString("0", CultureInfo.InvariantCulture))));
+        }
+        if (!anyWired)
+        {
+            sb.AppendLine(T("arc.status.noreactor"));
+        }
+        WriteLine(sb.ToString().TrimEnd());
+    }
+
+    private static bool TryParseNumber(string raw, out float value)
+    {
+        string s = raw.Trim().TrimEnd('%').Replace(',', '.');
+        return float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+    }
+}

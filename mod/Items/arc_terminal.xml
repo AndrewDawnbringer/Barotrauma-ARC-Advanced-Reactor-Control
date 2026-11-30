@@ -4,50 +4,86 @@
        The main Sprite is cropped to the shaft-outer vertical lines of
        final9 (x=40 and x=303 on the 344x328 canvas, inclusive).
        Overhangs are DecorativeSprites so the interact rect is narrower
-       but the visual is pixel-identical to the final12 art. -->
-  <Item name="" identifier="arc_terminal" category="Electrical,Machine" tags="arc" Scale="0.5" description="" GrabWhenSelected="true">
-    <Sprite texture="%ModDir%/Items/arc_terminal_final12_body.png" sourcerect="0,0,264,328" depth="0.8" origin="0.5,0.5" />
+       but the visual is pixel-identical to the final14 art. -->
+  <Item name="" identifier="arc_terminal" category="Electrical,Machine" tags="arc" Scale="0.5" description="" GrabWhenSelected="true" damagedbyexplosions="true" explosiondamagemultiplier="0.2">
+    <Sprite texture="%ModDir%/Items/arc_terminal_final14_body.png" sourcerect="0,0,264,328" depth="0.8" origin="0.5,0.5" />
     <!-- DecorativeSprite.Offset is in unscaled sprite pixels.
          Item.DrawDecorativeSprites multiplies it by item.Scale. +Y is up.
          Origin 0.5,0.5 of each 40x328 strip: left offset="-152,0",
          right offset="152,0". Depth 0.79 draws the cables in front of
          the main sprite (0.8). Do not set offsetanim. -->
-    <DecorativeSprite texture="%ModDir%/Items/arc_terminal_final12_deco_left.png" sourcerect="0,0,40,328" depth="0.79" origin="0.5,0.5" offset="-152,0" />
-    <DecorativeSprite texture="%ModDir%/Items/arc_terminal_final12_deco_right.png" sourcerect="0,0,40,328" depth="0.79" origin="0.5,0.5" offset="152,0" />
+    <DecorativeSprite texture="%ModDir%/Items/arc_terminal_final14_deco_left.png" sourcerect="0,0,40,328" depth="0.79" origin="0.5,0.5" offset="-152,0" />
+    <DecorativeSprite texture="%ModDir%/Items/arc_terminal_final14_deco_right.png" sourcerect="0,0,40,328" depth="0.79" origin="0.5,0.5" offset="152,0" />
+    <Body width="130" height="160" density="20" />
+    <!-- Craftable (SPEC 4.1). Not sold in stores: SPEC only lists the editor and a recipe.
+         Skill and time are a documented implementation choice (same as the vanilla terminal). -->
+    <Fabricate suitablefabricators="fabricator" requiredtime="30">
+      <RequiredSkill identifier="electrical" level="50" />
+      <RequiredItem identifier="terminal" />
+      <RequiredItem identifier="circuitbox" />
+      <RequiredItem identifier="fpgacircuit" />
+      <RequiredItem identifier="copper" amount="2" />
+    </Fabricate>
+    <!-- Detach/attach like the vanilla terminal, so a fabricated unit can be mounted. -->
+    <Holdable selectkey="Select" pickkey="Use" slots="Any,RightHand,LeftHand" msg="ItemMsgDetachWrench" MsgWhenDropped="ItemMsgPickupSelect" PickingTime="5.0" aimpos="65,-10" handle1="0,0" attachable="true" AllowInGameSpriteDepthEditing="true" aimable="true" attachedbydefault="true">
+      <RequiredItem items="wrench,deattachtool" excludeditems="multitool" type="Equipped" />
+    </Holdable>
     <!-- LightOffset is in sprite pixels; the client multiplies it by item.Scale.
          After the body crop, origin 0.5,0.5 is still final9 (172, 164);
          ARC plate center is still (172, 33); 131 px up -> LightOffset="0,131". -->
     <LightComponent range="50" lightcolor="255,186,64,80" alphablend="true" powerconsumption="0" IsOn="true" castshadows="false" allowingameediting="true" LightOffset="0,131">
-      <sprite texture="%ModDir%/Items/arc_terminal_final12_glow.png" sourcerect="0,0,264,328" depth="0.1" origin="0.5,0.5" alpha="1.0" />
+      <sprite texture="%ModDir%/Items/arc_terminal_final14_glow.png" sourcerect="0,0,264,328" depth="0.1" origin="0.5,0.5" alpha="1.0" />
     </LightComponent>
-    <!-- Indicator lights use the same LightComponent-overlay technique as
-         vanilla navterminal: body-sized light sprites, lightcolor alpha 0,
-         alphablend=false. powerconsumption=0 so they stay lit without wiring. -->
-    <LightComponent range="10.0" lightcolor="255,255,255,0" alphablend="false" powerconsumption="0" IsOn="true" minvoltage="0" castshadows="false" allowingameediting="false">
-      <sprite texture="%ModDir%/Items/arc_terminal_final12_lights_steady.png" sourcerect="0,0,264,328" depth="0.025" origin="0.5,0.5" alpha="1.0" />
+    <!-- Indicator lights: baked worn-lit overlays composited with game-style
+         alpha-over. alphablend=true so LightComponent.Draw paints the sprite
+         on the item (Drawable = AlphaBlend && LightSprite). lightcolor is
+         opaque white; range=0 keeps them off the world light map.
+         powerconsumption=0 so they stay lit without wiring. Header glow
+         above is unchanged except the final14 texture path. -->
+    <LightComponent range="0" lightcolor="255,255,255,255" alphablend="true" powerconsumption="0" IsOn="true" minvoltage="0" castshadows="false" allowingameediting="false">
+      <sprite texture="%ModDir%/Items/arc_terminal_final14_lights_steady.png" sourcerect="0,0,264,328" depth="0.025" origin="0.5,0.5" alpha="1.0" />
     </LightComponent>
-    <LightComponent range="10.0" lightcolor="255,255,255,0" alphablend="false" powerconsumption="0" IsOn="true" minvoltage="0" castshadows="false" allowingameediting="false" blinkfrequency="1.0">
-      <sprite texture="%ModDir%/Items/arc_terminal_final12_lights_blink.png" sourcerect="0,0,264,328" depth="0.025" origin="0.5,0.5" alpha="1.0" />
+    <LightComponent range="0" lightcolor="255,255,255,255" alphablend="true" powerconsumption="0" IsOn="true" minvoltage="0" castshadows="false" allowingameediting="false" blinkfrequency="1.0">
+      <sprite texture="%ModDir%/Items/arc_terminal_final14_lights_blink.png" sourcerect="0,0,264,328" depth="0.025" origin="0.5,0.5" alpha="1.0" />
     </LightComponent>
-    <LightComponent range="10.0" lightcolor="255,255,255,0" alphablend="false" powerconsumption="0" IsOn="true" minvoltage="0" castshadows="false" allowingameediting="false">
-      <sprite texture="%ModDir%/Items/arc_terminal_final12_lights_crt.png" sourcerect="0,0,264,328" depth="0.025" origin="0.5,0.5" alpha="1.0" />
+    <LightComponent range="0" lightcolor="255,255,255,255" alphablend="true" powerconsumption="0" IsOn="true" minvoltage="0" castshadows="false" allowingameediting="false">
+      <sprite texture="%ModDir%/Items/arc_terminal_final14_lights_crt.png" sourcerect="0,0,264,328" depth="0.025" origin="0.5,0.5" alpha="1.0" />
     </LightComponent>
     <!-- Right-side status lamps, driven by the ArcTerminal plugin component
          (SPEC 14.2.1). Default off. No input pins: the sprite-test lamp
          pins were only for previewing the overlays. -->
-    <LightComponent identifier="lamp_green" range="10.0" lightcolor="255,255,255,0" alphablend="false" powerconsumption="0" IsOn="false" minvoltage="0" castshadows="false" allowingameediting="false">
-      <sprite texture="%ModDir%/Items/arc_terminal_final12_lights_lamp_green.png" sourcerect="0,0,264,328" depth="0.025" origin="0.5,0.5" alpha="1.0" />
+    <LightComponent identifier="lamp_green" range="0" lightcolor="255,255,255,255" alphablend="true" powerconsumption="0" IsOn="false" minvoltage="0" castshadows="false" allowingameediting="false">
+      <sprite texture="%ModDir%/Items/arc_terminal_final14_lights_lamp_green.png" sourcerect="0,0,264,328" depth="0.025" origin="0.5,0.5" alpha="1.0" />
     </LightComponent>
-    <LightComponent identifier="lamp_red" range="10.0" lightcolor="255,255,255,0" alphablend="false" powerconsumption="0" IsOn="false" minvoltage="0" castshadows="false" allowingameediting="false">
-      <sprite texture="%ModDir%/Items/arc_terminal_final12_lights_lamp_red.png" sourcerect="0,0,264,328" depth="0.025" origin="0.5,0.5" alpha="1.0" />
+    <LightComponent identifier="lamp_red" range="0" lightcolor="255,255,255,255" alphablend="true" powerconsumption="0" IsOn="false" minvoltage="0" castshadows="false" allowingameediting="false">
+      <sprite texture="%ModDir%/Items/arc_terminal_final14_lights_lamp_red.png" sourcerect="0,0,264,328" depth="0.025" origin="0.5,0.5" alpha="1.0" />
     </LightComponent>
-    <LightComponent identifier="lamp_blue" range="10.0" lightcolor="255,255,255,0" alphablend="false" powerconsumption="0" IsOn="false" minvoltage="0" castshadows="false" allowingameediting="false">
-      <sprite texture="%ModDir%/Items/arc_terminal_final12_lights_lamp_blue.png" sourcerect="0,0,264,328" depth="0.025" origin="0.5,0.5" alpha="1.0" />
+    <LightComponent identifier="lamp_blue" range="0" lightcolor="255,255,255,255" alphablend="true" powerconsumption="0" IsOn="false" minvoltage="0" castshadows="false" allowingameediting="false">
+      <sprite texture="%ModDir%/Items/arc_terminal_final14_lights_lamp_blue.png" sourcerect="0,0,264,328" depth="0.025" origin="0.5,0.5" alpha="1.0" />
     </LightComponent>
-    <!-- Custom component registered by the plugin. Power draw is defined
-         here (SPEC 4.3); this slice does not yet darken the lamps or
-         shut the reactor down when unpowered. -->
+    <!-- Vanilla Terminal UI for arc commands (Select). Power draw is on ArcTerminal (SPEC 4.3). -->
+    <Terminal canbeselected="true" selectkey="Select" msg="ItemMsgInteractSelect" AllowInGameEditing="false" UseMonospaceFont="true" AutoScrollToBottom="true" LineStartSymbol="&gt; " WelcomeMessage="">
+      <GuiFrame relativesize="0.4,0.45" anchor="Center" style="ItemUI" />
+    </Terminal>
+    <!-- Custom component registered by the plugin. -->
     <ArcTerminal canbeselected="false" powerconsumption="50" minvoltage="0.5" updatewheninactive="true" />
+    <!-- Repairable: 1:1 copy of vanilla reactor1 (SPEC 4.8). -->
+    <Repairable selectkey="Action" header="electricalrepairsheader" deteriorationspeed="0.125" mindeteriorationdelay="120" maxdeteriorationdelay="720" MinDeteriorationCondition="10" minsabotagecondition="10" RepairThreshold="50" fixDurationHighSkill="5" fixDurationLowSkill="25" msg="ItemMsgRepairScrewdriver" hudpriority="10">
+      <GuiFrame relativesize="0.2,0.16" minsize="400,180" maxsize="480,280" anchor="Center" relativeoffset="0.0,0.27" style="ItemUI" />
+      <RequiredSkill identifier="electrical" level="55" />
+      <RequiredItem items="screwdriver" type="equipped" />
+      <ParticleEmitter particle="damagebubbles" particlespersecond="2" scalemin="0.5" scalemax="1.5" anglemax="360" velocitymin="-10" velocitymax="10" mincondition="0.0" maxcondition="50.0" />
+      <ParticleEmitter particle="DarkSmoke" particlespersecond="8" scalemin="1.8" scalemax="2.5" anglemax="360" distancemax="60" velocitymin="-50" velocitymax="50" mincondition="0.0" maxcondition="50.0" />
+      <ParticleEmitter particle="heavysmoke" particlespersecond="2" scalemin="1.0" scalemax="2.5" anglemax="360" distancemax="60" mincondition="0.0" maxcondition="15.0" />
+      <StatusEffect type="OnFailure" target="Character" targetlimbs="LeftHand,RightHand" AllowWhenBroken="true">
+        <Sound file="Content/Sounds/Damage/Electrocution1.ogg" range="1000" />
+        <Explosion range="100.0" force="1.0" flames="false" shockwave="false" sparks="true" underwaterbubble="false" />
+        <Affliction identifier="stun" strength="4" probability="0.5" />
+        <Affliction identifier="electricshock" strength="60"/>
+        <Affliction identifier="burn" strength="5" />
+        <ParticleEmitter particle="ElectricShock" DistanceMin="10" DistanceMax="25" ParticleAmount="5" ScaleMin="0.1" ScaleMax="0.12" />
+      </StatusEffect>
+    </Repairable>
     <ConnectionPanel selectkey="Action" canbeselected="true" msg="ItemMsgRewireScrewdriver" hudpriority="10">
       <GuiFrame relativesize="0.2,0.32" minsize="400,350" maxsize="480,420" anchor="Center" style="ConnectionPanel" />
       <RequiredItem items="screwdriver" type="Equipped" />

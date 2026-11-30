@@ -1,10 +1,57 @@
 <?xml version="1.0" encoding="utf-8"?>
 <infotexts language="English" nowhitespace="false" translatedname="English">
   <entityname.arc_terminal>ARC terminal</entityname.arc_terminal>
-  <entitydescription.arc_terminal>Advanced Reactor Control terminal. Wire the reactor signal and control connections to use it.</entitydescription.arc_terminal>
+  <entitydescription.arc_terminal>Advanced Reactor Control terminal. Wire the reactor signal and control connections, then type arc on to take automatic control of the reactor.</entitydescription.arc_terminal>
   <arc.pin.temperature_in>temperature_in</arc.pin.temperature_in>
   <arc.pin.power_value_in>power_value_in</arc.pin.power_value_in>
   <arc.pin.load_value_in>load_value_in</arc.pin.load_value_in>
   <arc.pin.fuel_in>fuel_in</arc.pin.fuel_in>
   <arc.pin.condition_in>condition_in</arc.pin.condition_in>
+  <arc.welcome>ARC - Advanced Reactor Control. Type "arc help" for commands.</arc.welcome>
+  <arc.status.noreactor>No reactor connection.</arc.status.noreactor>
+  <arc.status.nopower>No power.</arc.status.nopower>
+  <arc.status.header>ARC {master} / {mode}. Reactors: {n}.</arc.status.header>
+  <arc.status.reactor>Reactor {n}: T={t} C  fission={f}%  turbine={u}%  fuel={fuel}  condition={c}%</arc.status.reactor>
+  <arc.status.tripped>Protection lock is active. Type arc restart when temperature is below 45 C.</arc.status.tripped>
+  <arc.status.limit>Output limit: {kw} kW.</arc.status.limit>
+  <arc.wiring.missing>Reactor {n}: missing wiring: {pins}</arc.wiring.missing>
+  <arc.hp.warn>[WARNING] Reactor {n} temperature {t} C. Reducing fission.</arc.hp.warn>
+  <arc.hp.trip>[ALERT] HEAT PROTECTION: reactor {n} shut down at {t} C.</arc.hp.trip>
+  <arc.mp.trip>[ALERT] MELTDOWN PROTECTION: reactor {n} emergency shutdown!</arc.mp.trip>
+  <arc.warn.twoterminals>[WARNING] Reactor {n} is already controlled by another ARC terminal.</arc.warn.twoterminals>
+  <arc.cond.degraded>[WARNING] ARC terminal at {x}%. Control is slower and less precise.</arc.cond.degraded>
+  <arc.cond.reduced>[WARNING] ARC terminal at {x}%. Safe idle only, limited output.</arc.cond.reduced>
+  <arc.cond.broken>[ALERT] ARC terminal broken. Reactors in cold shutdown. Repair with a screwdriver.</arc.cond.broken>
+  <arc.cmd.help>Commands: arc help, status, on, off, auto, manual, fission, turbine, limit, hp, restart, autorestart. Type "arc help &lt;command&gt;" for one command.</arc.cmd.help>
+  <arc.cmd.unknown>Unknown command. Type "arc help" for the list.</arc.cmd.unknown>
+  <arc.cmd.badinput>Could not read that. {hint}</arc.cmd.badinput>
+  <arc.cmd.on>ARC is on.</arc.cmd.on>
+  <arc.cmd.off>ARC is off. The reactor is not controlled.</arc.cmd.off>
+  <arc.cmd.auto>Automatic mode.</arc.cmd.auto>
+  <arc.cmd.manual>Manual mode. The reactor console is not locked. Protections still apply.</arc.cmd.manual>
+  <arc.cmd.value>Current value: {v}</arc.cmd.value>
+  <arc.cmd.needauto>That command is only used in automatic mode.</arc.cmd.needauto>
+  <arc.cmd.needmanual>That command is only used in manual mode. Type "arc manual" first.</arc.cmd.needmanual>
+  <arc.cmd.needon>ARC is off. Type "arc on" first.</arc.cmd.needon>
+  <arc.cmd.restart.ok>Restarted.</arc.cmd.restart.ok>
+  <arc.cmd.restart.wait>Temperature is {t} C. Wait until it is below 45 C, then type arc restart.</arc.cmd.restart.wait>
+  <arc.cmd.restart.none>There is no protection lock to clear.</arc.cmd.restart.none>
+  <arc.cmd.limit.off>Output limit is off.</arc.cmd.limit.off>
+  <arc.cmd.limit.on>Output limit is {kw} kW.</arc.cmd.limit.on>
+  <arc.cmd.hp.on>Heat protection is on.</arc.cmd.hp.on>
+  <arc.cmd.hp.off>Heat protection is off. Meltdown protection still applies.</arc.cmd.hp.off>
+  <arc.cmd.autorestart.on>Automatic restart is on.</arc.cmd.autorestart.on>
+  <arc.cmd.autorestart.off>Automatic restart is off.</arc.cmd.autorestart.off>
+  <arc.cmd.ratelimit>Too many commands. Wait a moment.</arc.cmd.ratelimit>
+  <arc.help.status>Shows master switch, mode, protections, and each wired reactor.</arc.help.status>
+  <arc.help.on>Turns ARC on. Default is off.</arc.help.on>
+  <arc.help.off>Turns ARC off. ARC then does not control the reactor.</arc.help.off>
+  <arc.help.auto>Switches to automatic mode (the default mode).</arc.help.auto>
+  <arc.help.manual>Switches to manual mode. The crew can also set the reactor at the console.</arc.help.manual>
+  <arc.help.fission>Manual mode: set the fission rate, 0-100. With no number, prints the current setpoint.</arc.help.fission>
+  <arc.help.turbine>Manual mode: set the turbine output, 0-100. With no number, prints the current setpoint.</arc.help.turbine>
+  <arc.help.limit>Caps combined reactor output in kW, or "arc limit off". With no value, prints the cap.</arc.help.limit>
+  <arc.help.hp>Heat protection on or off. Meltdown protection cannot be turned off.</arc.help.hp>
+  <arc.help.restart>Clears a protection lock or a cold shutdown and restarts, but only below 45 C.</arc.help.restart>
+  <arc.help.autorestart>After a trip, restart on its own once the reactor is below 45 C. Off by default.</arc.help.autorestart>
 </infotexts>

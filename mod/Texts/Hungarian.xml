@@ -1,10 +1,57 @@
 <?xml version="1.0" encoding="utf-8"?>
 <infotexts language="Hungarian" nowhitespace="false" translatedname="Magyar">
   <entityname.arc_terminal>ARC terminál</entityname.arc_terminal>
-  <entitydescription.arc_terminal>Advanced Reactor Control terminál. A használatához kösd be a reaktor jel- és vezérlővezetékeit.</entitydescription.arc_terminal>
+  <entitydescription.arc_terminal>Advanced Reactor Control terminál. Kösd be a reaktor jel- és vezérlővezetékeit, majd írd be: arc on, hogy automatikusan irányítsa a reaktort.</entitydescription.arc_terminal>
   <arc.pin.temperature_in>hőmérséklet_be</arc.pin.temperature_in>
   <arc.pin.power_value_in>termelés_be</arc.pin.power_value_in>
   <arc.pin.load_value_in>terhelés_be</arc.pin.load_value_in>
   <arc.pin.fuel_in>üzemanyag_be</arc.pin.fuel_in>
   <arc.pin.condition_in>kondíció_be</arc.pin.condition_in>
+  <arc.welcome>ARC - Advanced Reactor Control. Parancsok: "arc help".</arc.welcome>
+  <arc.status.noreactor>Nincs reaktorkapcsolat.</arc.status.noreactor>
+  <arc.status.nopower>Nincs áram.</arc.status.nopower>
+  <arc.status.header>ARC {master} / {mode}. Reaktorok: {n}.</arc.status.header>
+  <arc.status.reactor>Reaktor {n}: T={t} C  hasadás={f}%  turbina={u}%  üzemanyag={fuel}  kondíció={c}%</arc.status.reactor>
+  <arc.status.tripped>A védelmirögzítés aktív. 45 C alatt írd be: arc restart.</arc.status.tripped>
+  <arc.status.limit>Teljesítménykorlát: {kw} kW.</arc.status.limit>
+  <arc.wiring.missing>Reaktor {n}: hiányzó vezetékek: {pins}</arc.wiring.missing>
+  <arc.hp.warn>[FIGYELMEZTETÉS] A(z) {n}. reaktor hőmérséklete {t} C. A hasadás csökkentve.</arc.hp.warn>
+  <arc.hp.trip>[RIASZTÁS] HŐVÉDELEM: a(z) {n}. reaktor leállt {t} C-on.</arc.hp.trip>
+  <arc.mp.trip>[RIASZTÁS] MAGOLVADÁSVÉDELEM: a(z) {n}. reaktor vészleállítása!</arc.mp.trip>
+  <arc.warn.twoterminals>[FIGYELMEZTETÉS] A(z) {n}. reaktort már egy másik ARC terminál irányítja.</arc.warn.twoterminals>
+  <arc.cond.degraded>[FIGYELMEZTETÉS] Az ARC terminál {x}%-on van. Az irányítás lassabb és pontatlanabb.</arc.cond.degraded>
+  <arc.cond.reduced>[FIGYELMEZTETÉS] Az ARC terminál {x}%-on van. Csak biztonságos üresjárat, korlátozott teljesítmény.</arc.cond.reduced>
+  <arc.cond.broken>[RIASZTÁS] Az ARC terminál tönkrement. A reaktorok hideg leállásban vannak. Javítsd csavarhúzóval.</arc.cond.broken>
+  <arc.cmd.help>Parancsok: arc help, status, on, off, auto, manual, fission, turbine, limit, hp, restart, autorestart. Egy parancshoz: "arc help &lt;parancs&gt;".</arc.cmd.help>
+  <arc.cmd.unknown>Ismeretlen parancs. A listához írd be: "arc help".</arc.cmd.unknown>
+  <arc.cmd.badinput>Ezt nem sikerült értelmezni. {hint}</arc.cmd.badinput>
+  <arc.cmd.on>Az ARC be van kapcsolva.</arc.cmd.on>
+  <arc.cmd.off>Az ARC ki van kapcsolva. A reaktort nem irányítja.</arc.cmd.off>
+  <arc.cmd.auto>Automatikus üzemmód.</arc.cmd.auto>
+  <arc.cmd.manual>Kézi üzemmód. A reaktorkonzol nincs zárolva. A védelmek továbbra is érvényesek.</arc.cmd.manual>
+  <arc.cmd.value>Jelenlegi érték: {v}</arc.cmd.value>
+  <arc.cmd.needauto>Ez a parancs csak automatikus üzemmódban használható.</arc.cmd.needauto>
+  <arc.cmd.needmanual>Ez a parancs csak kézi üzemmódban használható. Először írd be: "arc manual".</arc.cmd.needmanual>
+  <arc.cmd.needon>Az ARC ki van kapcsolva. Először írd be: "arc on".</arc.cmd.needon>
+  <arc.cmd.restart.ok>Újraindítva.</arc.cmd.restart.ok>
+  <arc.cmd.restart.wait>A hőmérséklet {t} C. Várd meg, amíg 45 C alá csökken, majd írd be: arc restart.</arc.cmd.restart.wait>
+  <arc.cmd.restart.none>Nincs feloldandó védelmirögzítés.</arc.cmd.restart.none>
+  <arc.cmd.limit.off>A teljesítménykorlát ki van kapcsolva.</arc.cmd.limit.off>
+  <arc.cmd.limit.on>A teljesítménykorlát {kw} kW.</arc.cmd.limit.on>
+  <arc.cmd.hp.on>A hővédelem be van kapcsolva.</arc.cmd.hp.on>
+  <arc.cmd.hp.off>A hővédelem ki van kapcsolva. A magolvadásvédelem továbbra is érvényes.</arc.cmd.hp.off>
+  <arc.cmd.autorestart.on>Az automatikus újraindítás be van kapcsolva.</arc.cmd.autorestart.on>
+  <arc.cmd.autorestart.off>Az automatikus újraindítás ki van kapcsolva.</arc.cmd.autorestart.off>
+  <arc.cmd.ratelimit>Túl sok parancs. Várj egy pillanatot.</arc.cmd.ratelimit>
+  <arc.help.status>A főkapcsolót, az üzemmódot, a védelmeket és a bekötött reaktorokat mutatja.</arc.help.status>
+  <arc.help.on>Bekapcsolja az ARC-t. Alapértelmezés szerint ki van kapcsolva.</arc.help.on>
+  <arc.help.off>Kikapcsolja az ARC-t. Ezután nem irányítja a reaktort.</arc.help.off>
+  <arc.help.auto>Automatikus üzemmódra vált (ez az alapértelmezett üzemmód).</arc.help.auto>
+  <arc.help.manual>Kézi üzemmódra vált. A személyzet a konzolon is állíthatja a reaktort.</arc.help.manual>
+  <arc.help.fission>Kézi üzemmód: a hasadási arány beállítása, 0-100. Szám nélkül a jelenlegi értéket írja ki.</arc.help.fission>
+  <arc.help.turbine>Kézi üzemmód: a turbina teljesítményének beállítása, 0-100. Szám nélkül a jelenlegi értéket írja ki.</arc.help.turbine>
+  <arc.help.limit>A reaktorok együttes teljesítményének felső korlátja kW-ban, vagy "arc limit off". Érték nélkül a korlátot írja ki.</arc.help.limit>
+  <arc.help.hp>A hővédelem be- vagy kikapcsolása. A magolvadásvédelem nem kapcsolható ki.</arc.help.hp>
+  <arc.help.restart>Feloldja a védelmirögzítést vagy a hideg leállást, és újraindít, de csak 45 C alatt.</arc.help.restart>
+  <arc.help.autorestart>Leoldás után 45 C alatt magától újraindít. Alapértelmezés szerint ki van kapcsolva.</arc.help.autorestart>
 </infotexts>

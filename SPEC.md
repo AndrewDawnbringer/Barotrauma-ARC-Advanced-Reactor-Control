@@ -86,7 +86,7 @@ src\                          (C# source, on the GitHub repository)
 
 1) A custom item with identifier `arc_terminal`, wall-mounted, with a terminal-style interface.
 2) Components: `ArcTerminal` (command line, display, control), `ConnectionPanel` (pins, screwdriver required), `LightComponent` (three status lamps: green, red, blue, 14.2.1), an alarm sound, and `Repairable` (4.8).
-3) Acquisition: placeable in the Submarine Editor, and craftable. Recipe: one vanilla terminal (`terminal`), one circuit box (`circuitbox`), one FPGA circuit (`fpgacircuit`), and 2 copper (`copper`).
+3) Acquisition: placeable in the Submarine Editor, and craftable. Not sold in stores. Recipe: one vanilla terminal (`terminal`), one circuit box (`circuitbox`), one FPGA circuit (`fpgacircuit`), and 2 copper (`copper`), at the electrical fabricator, in 30 seconds, with electrical skill 50 (the same time and skill as the vanilla terminal; SPEC listed the ingredients, not the skill or time). A fabricated unit is attached and detached with a wrench, like the vanilla terminal.
 
 ### 4.2 Connections
 
@@ -149,11 +149,13 @@ Endy's decision: the plugin reads the reactor directly, but **the terminal must 
 1) The plugin groups reactors by power grid (`Connection.Grid`). A group's load is shared only among reactors on the same grid (7.4).
 2) ARC finds batteries from the grid, with no extra wiring: it only manages those on the same grid as the controlled reactors (11.1).
 
-### 4.6 XML sketch (untested)
+### 4.6 XML sketch
+
+The live item is `mod/Items/arc_terminal.xml`. The body, decorative cable overhangs, header glow, and indicator lights use the final14 textures (`arc_terminal_final14_*.png`). Status-lamp and header LightComponents use `alphablend="true" so the baked worn-lit overlays are drawn on the item (game-style alpha-over). Indicator lights have `range="0" so they do not wash the room light map. The sketch below is the pin list and the other SPEC-defined components; it is not a full copy of the file.
 
 ```xml
 <Item identifier="arc_terminal" category="Electrical,Machine" tags="arc" scale="0.5">
-  <Sprite texture="%ModDir%/arc_terminal.png" sourcerect="0,0,128,128" depth="0.8"/>
+  <Sprite texture="%ModDir%/Items/arc_terminal_final14_body.png" sourcerect="0,0,264,328" depth="0.8"/>
   <ArcTerminal canbeselected="true" selectkey="Select" powerconsumption="50" minvoltage="0.5" msg="ItemMsgInteractSelect">
     <GuiFrame relativesize="0.4,0.45" anchor="Center" style="ItemUI"/>
     <!-- ID-card lock: off by default, can be added per placed terminal in the Submarine Editor (5.2) -->
@@ -172,8 +174,9 @@ Endy's decision: the plugin reads the reactor directly, but **the terminal must 
     <output name="shutdown" displayname="connection.shutdown"/>
     <output name="set_fissionrate" displayname="connection.setfissionrate"/>
     <output name="set_turbineoutput" displayname="connection.setturbineoutput"/>
-    <!-- the outputs from section 13 -->
+    <!-- the outputs from section 13 are not in the first control pass -->
   </ConnectionPanel>
+  <!-- Terminal UI (Select): arc commands. Holdable+Body: wrench mount. Fabricate: see 4.1. -->
   <!-- three status lamps (green, red, blue), driven by the C# plugin, see 14.2.1 -->
   <!-- Repairable: a 1:1 copy of vanilla reactor1, see 4.8 -->
 </Item>
@@ -617,7 +620,7 @@ There are three round lamps on the right side of the terminal, stacked verticall
 2) Red: alarm (overheating or overload).
 3) Blue: low fuel or low reactor condition.
 
-In the sprite test mod, the same lamps can be driven from the `lamp_green`, `lamp_red`, and `lamp_blue` inputs (a continuous 1/0 signal, for example from a switch; a button pulse only flashes them briefly).
+In the official item the plugin sets each lamp's `LightComponent.IsOn`. The lamp overlays are worn-lit sprites drawn with `alphablend="true"` (so they appear on the item, not only in the light map). In the sprite test mod, the same lamps can be driven from the `lamp_green`, `lamp_red`, and `lamp_blue` inputs (a continuous 1/0 signal, for example from a switch; a button pulse only flashes them briefly).
 
 ### 14.3 Log
 

@@ -1,15 +1,16 @@
+using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
 using Barotrauma;
 using Barotrauma.Items.Components;
+using Microsoft.Xna.Framework;
 
 namespace ARC;
 
 /// <summary>
-/// Custom component for the ARC terminal. This slice links each terminal
-/// to reactors through the SPEC 4.4 mirror wiring, reads reactor state,
-/// and drives the three status lamps (SPEC 14.2.1).
+/// ARC terminal: SPEC 4.4 wiring, 14.2.1 lamps, 7.3 automatic control, and arc commands.
 /// </summary>
-public class ArcTerminal : Powered
+public partial class ArcTerminal : Powered
 {
     // SPEC 9.2: warning / light at 55 C (heat protection starts reducing fission).
     private const float OverheatWarningCelsius = 55f;
@@ -48,8 +49,13 @@ public class ArcTerminal : Powered
         "meltdown_warning_in",
     };
 
-    // Per-rod fuel-warning latch, keyed by reactor item then slot index (SPEC 10.5).
     private readonly Dictionary<Item, Dictionary<int, bool>> _fuelWarnLatched = new();
+
+    // The official reference assemblies mark Terminal as internal, so the
+    // component is reached through Item.Components and reflection (SPEC 6).
+    private ItemComponent? _terminal;
+    private int _historySeen;
+
 
     public ArcTerminal(Item item, ContentXElement element)
         : base(item, element)
@@ -57,10 +63,166 @@ public class ArcTerminal : Powered
         IsActive = true;
     }
 
+    public override void OnItemLoaded()
+    {
+        base.OnItemLoaded();
+        _terminal = FindTerminalComponent(Item);
+        if (_terminal != null && string.IsNullOrEmpty(GetTerminalWelcome(_terminal)))
+        {
+            SetTerminalWelcome(_terminal, T("arc.welcome"));
+        }
+
+    }
+
     public override void Update(float deltaTime, Camera cam)
     {
         base.Update(deltaTime, cam);
+        if (!IsNetworkClient)
+        {
+            PollTerminalCommands();
+            UpdateControl(deltaTime);
+        }
         UpdateStatusLamps();
+    }
+
+    /// <summary>
+    /// The client assembly runs the simulation in single player (GameMain.Client is null).
+    /// Dedicated-server and listen-server simulation runs in the server assembly.
+    /// </summary>
+    private static bool IsNetworkClient
+    {
+        get
+        {
+#if CLIENT
+            return GameMain.Client != null;
+#else
+            return false;
+#endif
+        }
+    }
+
+    internal static string T(string key, params (string Name, string Value)[] vars)
+    {
+        LocalizedString text = TextManager.Get(key);
+        string value = text.ToString();
+        if (string.IsNullOrEmpty(value) || value == key)
+        {
+            // If the key is missing, ToString may still return the key or empty.
+            value = string.IsNullOrEmpty(value) ? key : value;
+        }
+        foreach ((string name, string replacement) in vars)
+        {
+            value = value.Replace("{" + name + "}", replacement, StringComparison.Ordinal);
+        }
+        return value;
+    }
+
+    private void PollTerminalCommands()
+    {
+        _terminal ??= FindTerminalComponent(Item);
+        if (_terminal == null)
+        {
+            return;
+        }
+
+        IList? history = GetMessageHistory(_terminal);
+        if (history == null)
+        {
+            return;
+        }
+
+        if (_historySeen > history.Count)
+        {
+            _historySeen = 0;
+        }
+
+        for (int i = _historySeen; i < history.Count; i++)
+        {
+            object? message = history[i];
+            if (message == null)
+            {
+                continue;
+            }
+            if (IsWelcomeMessage(message))
+            {
+                continue;
+            }
+            string line = GetMessageText(message)?.Trim() ?? "";
+            if (line.Length == 0)
+            {
+                continue;
+            }
+            HandleCommandLine(line);
+        }
+        _historySeen = history.Count;
+    }
+
+    private static ItemComponent? FindTerminalComponent(Item item)
+    {
+        foreach (ItemComponent component in item.Components)
+        {
+            if (component.GetType().Name == "Terminal")
+            {
+                return component;
+            }
+        }
+        return null;
+    }
+
+    private static readonly FieldInfo? MessageHistoryField = Type.GetType("Barotrauma.Items.Components.Terminal, Barotrauma")
+        ?.GetField("messageHistory", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)
+        ?? Type.GetType("Barotrauma.Items.Components.Terminal, DedicatedServer")
+            ?.GetField("messageHistory", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+
+    private static IList? GetMessageHistory(ItemComponent terminal)
+    {
+        return (MessageHistoryField ?? FindHistoryField(terminal))?.GetValue(terminal) as IList;
+    }
+
+    private static FieldInfo? FindHistoryField(ItemComponent terminal)
+    {
+        return terminal.GetType().GetField("messageHistory", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+    }
+
+    private static bool IsWelcomeMessage(object message)
+    {
+        FieldInfo? field = message.GetType().GetField("IsWelcomeMessage", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        return field != null && field.GetValue(message) is true;
+    }
+
+    private static string? GetMessageText(object message)
+    {
+        FieldInfo? field = message.GetType().GetField("Text", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        return field?.GetValue(message) as string;
+    }
+
+    private static string? GetTerminalWelcome(ItemComponent terminal)
+    {
+        return terminal.GetType().GetProperty("WelcomeMessage")?.GetValue(terminal) as string;
+    }
+
+    private static void SetTerminalWelcome(ItemComponent terminal, string text)
+    {
+        terminal.GetType().GetProperty("WelcomeMessage")?.SetValue(terminal, text);
+    }
+
+    internal void WriteLine(string text)
+    {
+        _terminal ??= FindTerminalComponent(Item);
+        if (_terminal == null || string.IsNullOrEmpty(text))
+        {
+            return;
+        }
+        MethodInfo? send = _terminal.GetType().GetMethod("SendOutput", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        foreach (string line in text.Split('\n'))
+        {
+            send?.Invoke(_terminal, new object[] { line });
+        }
+        IList? history = GetMessageHistory(_terminal);
+        if (history != null)
+        {
+            _historySeen = history.Count;
+        }
     }
 
     private void UpdateStatusLamps()
@@ -92,19 +254,15 @@ public class ArcTerminal : Powered
                     blue = true;
                 }
 
-                // "Running normally": the reactor is switched on and is not overheating.
-                // Low fuel or low condition can accompany this (green and blue together).
                 if (reactor.PowerOn && !overheat)
                 {
                     green = true;
                 }
 
-                maxOutputSum += reactor.MaxPowerOutput;
+                maxOutputSum += GetReactorMaxOutput(reactor);
                 gridLoad ??= GetGridLoad(reactor);
             }
 
-            // SPEC 9.7: overload if grid load exceeds what the wired reactors can supply.
-            // The 3-second "sustained" window in 9.7 is still a proposal and is not applied here.
             if (gridLoad is float load && maxOutputSum > 0f && load > maxOutputSum)
             {
                 red = true;
@@ -120,7 +278,28 @@ public class ArcTerminal : Powered
         SetLamp("lamp_blue", blue);
     }
 
-    private List<Reactor> GetWiredReactors()
+    private List<(Reactor Reactor, List<string> Missing)> GetWiringReport()
+    {
+        var result = new List<(Reactor, List<string>)>();
+        foreach (Item other in Item.ItemList)
+        {
+            var reactor = other.GetComponent<Reactor>();
+            if (reactor == null)
+            {
+                continue;
+            }
+            List<string> missing = GetMissingWires(reactor);
+            // Only mention reactors that have at least one wire to this terminal,
+            // or that are fully wired.
+            if (missing.Count == 0 || HasAnyWireTo(reactor))
+            {
+                result.Add((reactor, missing));
+            }
+        }
+        return result;
+    }
+
+    internal List<Reactor> GetWiredReactors()
     {
         var result = new List<Reactor>();
         foreach (Item other in Item.ItemList)
@@ -131,18 +310,14 @@ public class ArcTerminal : Powered
                 result.Add(reactor);
             }
         }
-
         return result;
     }
 
-    /// <summary>
-    /// SPEC 4.4: all 7 reactor signal outputs must reach the matching terminal
-    /// inputs, and the 3 terminal control outputs must reach the matching
-    /// reactor inputs. A broken reactor only has to send temperature and
-    /// meltdown warning.
-    /// </summary>
-    private bool IsWiredTo(Reactor reactor)
+    internal bool IsWiredTo(Reactor reactor) => GetMissingWires(reactor).Count == 0;
+
+    private List<string> GetMissingWires(Reactor reactor)
     {
+        var missing = new List<string>();
         Item reactorItem = reactor.Item;
         bool broken = reactorItem.ConditionPercentage <= 0f;
 
@@ -155,7 +330,7 @@ public class ArcTerminal : Powered
             var input = FindConnection(Item, inputName);
             if (input == null || !IsFreshSignalFrom(input, reactorItem))
             {
-                return false;
+                missing.Add(inputName);
             }
         }
 
@@ -164,11 +339,33 @@ public class ArcTerminal : Powered
             var output = FindConnection(Item, outputName);
             if (output == null || !OutputReachesReactorInput(output, reactorItem, outputName))
             {
-                return false;
+                missing.Add(outputName);
             }
         }
 
-        return true;
+        return missing;
+    }
+
+    private bool HasAnyWireTo(Reactor reactor)
+    {
+        Item reactorItem = reactor.Item;
+        foreach (var (inputName, _) in SignalWires)
+        {
+            var input = FindConnection(Item, inputName);
+            if (input != null && IsFreshSignalFrom(input, reactorItem))
+            {
+                return true;
+            }
+        }
+        foreach (string outputName in ControlOutputs)
+        {
+            var output = FindConnection(Item, outputName);
+            if (output != null && OutputReachesReactorInput(output, reactorItem, outputName))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static bool IsFreshSignalFrom(Connection input, Item reactorItem)
@@ -243,8 +440,6 @@ public class ArcTerminal : Powered
             Item? rod = inventory.GetItemAt(slot);
             if (rod == null)
             {
-                // An empty slot is a separate message in SPEC 10.3, not "low fuel"
-                // for the blue lamp (a single-rod loadout would otherwise always be blue).
                 latched[slot] = false;
                 continue;
             }
@@ -272,7 +467,7 @@ public class ArcTerminal : Powered
         return anyLow;
     }
 
-    private static float? GetGridLoad(Reactor reactor)
+    internal static float? GetGridLoad(Reactor reactor)
     {
         Connection? powerOut = FindConnection(reactor.Item, "power_out");
         if (powerOut?.Grid != null)

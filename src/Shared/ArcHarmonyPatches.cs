@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using Barotrauma;
 using Barotrauma.Items.Components;
@@ -31,7 +32,23 @@ internal static class ArcHarmony
         }
 
         _harmony = new Harmony(HarmonyId);
-        _harmony.PatchAll(typeof(ArcHarmony).Assembly);
+        foreach (System.Type type in typeof(ArcHarmony).Assembly.GetExportedTypes().Concat(typeof(ArcHarmony).Assembly.GetTypes()).Distinct())
+        {
+            if (!type.Name.StartsWith("ArcPatch", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            try
+            {
+                _harmony.CreateClassProcessor(type).Patch();
+                ArcTerminal.DebugLog("PATCH OK  " + type.Name);
+            }
+            catch (System.Exception ex)
+            {
+                ArcTerminal.DebugLog("PATCH FAILED  " + type.Name + ": " + ex.GetType().Name + ": " + ex.Message);
+            }
+        }
     }
 
     internal static void Unpatch()
@@ -238,19 +255,24 @@ internal static class ArcPatchReactorUpdateUI
 
     private static void Postfix(Reactor __instance)
     {
-        bool locked = __instance.ShouldLockConsole();
-        SetEnabled(__instance.FissionRateScrollBar, !locked);
-        SetEnabled(__instance.TurbineOutputScrollBar, !locked);
-        SetEnabled(__instance.AutoTempSwitch, !locked);
-        SetEnabled(BoostUpField?.GetValue(__instance) as GUIComponent, !locked);
-        SetEnabled(BoostDownField?.GetValue(__instance) as GUIComponent, !locked);
+        ApplyConsoleVisuals(__instance);
+    }
+
+    internal static void ApplyConsoleVisuals(Reactor reactor)
+    {
+        bool locked = reactor.ShouldLockConsole();
+        SetEnabled(reactor.FissionRateScrollBar, !locked);
+        SetEnabled(reactor.TurbineOutputScrollBar, !locked);
+        SetEnabled(reactor.AutoTempSwitch, !locked);
+        SetEnabled(BoostUpField?.GetValue(reactor) as GUIComponent, !locked);
+        SetEnabled(BoostDownField?.GetValue(reactor) as GUIComponent, !locked);
         // 8.3: the power button remains the emergency shutdown.
         if (locked)
         {
-            TryShowAutoLever(__instance);
+            TryShowAutoLever(reactor);
         }
 
-        UpdateLabel(__instance, locked);
+        UpdateLabel(reactor, locked);
     }
 
     private static void SetEnabled(GUIComponent? component, bool enabled)
@@ -295,6 +317,7 @@ internal static class ArcPatchReactorUpdateUI
                     RelativeOffset = new Vector2(0f, 0.02f)
                 },
                 string.Empty,
+                textColor: Color.Red,
                 textAlignment: Alignment.Center)
             {
                 CanBeFocused = false
@@ -303,10 +326,25 @@ internal static class ArcPatchReactorUpdateUI
         }
 
         label.Text = locked ? ArcTerminal.T("arc.console.locked") : string.Empty;
+        label.TextColor = Color.Red;
         label.Visible = locked;
     }
 }
 
+
+/// <summary>
+/// UpdateUIElementStates is not always called while the reactor HUD is open.
+/// Apply the same visuals from UpdateHUDComponentSpecific, which runs every
+/// frame the console is displayed (editor test mode, single player, and MP).
+/// </summary>
+[HarmonyPatch(typeof(Reactor), nameof(Reactor.UpdateHUDComponentSpecific))]
+internal static class ArcPatchReactorUpdateHUD
+{
+    private static void Postfix(Reactor __instance)
+    {
+        ArcPatchReactorUpdateUI.ApplyConsoleVisuals(__instance);
+    }
+}
 /// <summary>
 /// SPEC 4.3 / 4.8.2 / 14.1: dark display when unpowered; broken message when
 /// broken and powered; flicker in degraded operation; hide input when dark.

@@ -264,8 +264,9 @@ public partial class ArcTerminal
             return false;
         }
 
+        // Radio: the "arc" prefix is mandatory so ordinary chat is not a command.
         bool looksLikeCommand = trimmed.StartsWith("arc", StringComparison.OrdinalIgnoreCase)
-            || trimmed.Equals("help", StringComparison.OrdinalIgnoreCase);
+            && (trimmed.Length == 3 || char.IsWhiteSpace(trimmed[3]));
         bool looksLikePin = trimmed.Length <= 4 && trimmed.All(char.IsDigit);
         if (!looksLikeCommand && !looksLikePin)
         {
@@ -314,7 +315,7 @@ public partial class ArcTerminal
         }
 
         var lines = new List<string>();
-        target.WithCapturedOutput(lines, () => target.HandleCommandLine(trimmed));
+        target.WithCapturedOutput(lines, () => target.HandleCommandLine(trimmed, fromRadio: true, sender));
         reply = string.Join("\n", lines);
         return true;
     }
@@ -398,26 +399,198 @@ public partial class ArcTerminal
 
     internal static bool HasCaptainCard(Character? character)
     {
-        if (character?.Inventory == null)
+        if (character == null)
         {
+            DebugLog("Captain check failed: no character (selection was not found).");
             return false;
         }
 
-        foreach (Item item in EnumerateInventory(character))
+        bool jobCaptain = IsCaptainJob(character);
+        bool cardCaptain = HoldsCaptainCard(character, out string cardDetail);
+        if (jobCaptain || cardCaptain)
         {
-            var card = item.GetComponent<IdCard>();
-            if (card?.OwnerTagSet != null && card.OwnerTagSet.Contains(new Identifier("id_captain")))
+            DebugLog("Captain check passed for " + character.Name + " job=" + JobIdOf(character) + " card=" + cardDetail + ".");
+            return true;
+        }
+
+        // Editor test mode often has no job and an untagged ID card. If the
+        // controlled character is holding any ID card, treat them as captain.
+        if (IsEditorTestMode() && IsLocallyControlled(character) && HoldsAnyIdCard(character))
+        {
+            DebugLog("Captain check passed in editor test mode for " + character.Name + " (controlled, holding an ID card).");
+            return true;
+        }
+
+        DebugLog("Captain check failed for " + character.Name + " job=" + JobIdOf(character) + " card=" + cardDetail + " test=" + IsEditorTestMode() + ".");
+        return false;
+    }
+
+    private static bool IsCaptainJob(Character character)
+    {
+        try
+        {
+            if (character.JobIdentifier == new Identifier("captain"))
             {
                 return true;
             }
 
-            if (item.HasTag(new Identifier("id_captain")))
+            if (character.HasJob(new Identifier("captain")))
+            {
+                return true;
+            }
+        }
+        catch
+        {
+            // Job APIs may be empty in editor test mode.
+        }
+
+        return string.Equals(JobIdOf(character), "captain", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool HoldsCaptainCard(Character character, out string detail)
+    {
+        detail = "none";
+        foreach (Item item in EnumerateInventory(character))
+        {
+            var card = item.GetComponent<IdCard>();
+            if (card != null)
+            {
+                string ownerJob = OwnerJobIdOf(card);
+                detail = "idcard job=" + ownerJob + " tags=" + ItemTagsOf(item);
+                if (string.Equals(ownerJob, "captain", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+
+                if (SetContainsCaptain(card.OwnerTagSet) || TagsContainCaptain(card.OwnerTags))
+                {
+                    return true;
+                }
+            }
+
+            if (item.HasTag(new Identifier("id_captain")) || item.HasTag(new Identifier("jobid:captain")))
+            {
+                detail = "tags=" + ItemTagsOf(item);
+                return true;
+            }
+
+            if (TagsContainCaptain(ItemTagsOf(item)))
+            {
+                detail = "tags=" + ItemTagsOf(item);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HoldsAnyIdCard(Character character)
+    {
+        foreach (Item item in EnumerateInventory(character))
+        {
+            if (item.GetComponent<IdCard>() != null || item.HasTag(new Identifier("identitycard")))
             {
                 return true;
             }
         }
 
         return false;
+    }
+
+    private static bool IsEditorTestMode()
+    {
+        return GameMain.GameSession?.GameMode?.GetType().Name == "TestGameMode";
+    }
+
+    private static bool IsLocallyControlled(Character character)
+    {
+#if CLIENT
+        return Character.Controlled == character;
+#else
+        return false;
+#endif
+    }
+
+    private static string JobIdOf(Character character)
+    {
+        try
+        {
+            return character.JobIdentifier.ToString();
+        }
+        catch
+        {
+            return "";
+        }
+    }
+
+    private static string OwnerJobIdOf(IdCard card)
+    {
+        try
+        {
+            object? id = card.OwnerJobId;
+            if (id != null && !string.IsNullOrWhiteSpace(id.ToString()))
+            {
+                return id.ToString()!;
+            }
+        }
+        catch
+        {
+        }
+
+        try
+        {
+            if (card.OwnerJob != null)
+            {
+                return card.OwnerJob.Identifier.ToString();
+            }
+        }
+        catch
+        {
+        }
+
+        return "";
+    }
+
+    private static string ItemTagsOf(Item item)
+    {
+        try
+        {
+            return item.Tags?.ToString() ?? "";
+        }
+        catch
+        {
+            return "";
+        }
+    }
+
+    private static bool SetContainsCaptain(System.Collections.IEnumerable? tags)
+    {
+        if (tags == null)
+        {
+            return false;
+        }
+
+        foreach (object tag in tags)
+        {
+            if (TagsContainCaptain(tag?.ToString() ?? ""))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool TagsContainCaptain(string? tags)
+    {
+        if (string.IsNullOrEmpty(tags))
+        {
+            return false;
+        }
+
+        string t = tags.ToLowerInvariant();
+        return t.Contains("id_captain", StringComparison.Ordinal)
+            || t.Contains("jobid:captain", StringComparison.Ordinal);
     }
 
     internal bool HasRequiredCard(Character character)
@@ -583,18 +756,46 @@ public partial class ArcTerminal
     {
         foreach (Character character in Character.CharacterList)
         {
-            if (character.SelectedItem == Item)
+            if (IsSelectingThis(character))
             {
                 return character;
             }
         }
 #if CLIENT
-        if (Character.Controlled?.SelectedItem == Item)
+        if (Character.Controlled != null && IsSelectingThis(Character.Controlled))
+        {
+            return Character.Controlled;
+        }
+
+        // Fallback in editor test mode / single player: the typist is the controlled character.
+        if (Character.Controlled != null)
         {
             return Character.Controlled;
         }
 #endif
         return null;
+    }
+
+    private bool IsSelectingThis(Character character)
+    {
+        if (character.SelectedItem == Item || character.SelectedSecondaryItem == Item)
+        {
+            return true;
+        }
+
+        try
+        {
+            MethodInfo? method = character.GetType().GetMethod("IsAnySelectedItem", BindingFlags.Instance | BindingFlags.Public);
+            if (method != null && method.Invoke(character, new object[] { Item }) is true)
+            {
+                return true;
+            }
+        }
+        catch
+        {
+        }
+
+        return false;
     }
 
     private void UpdateFuelAndConditionWarnings()

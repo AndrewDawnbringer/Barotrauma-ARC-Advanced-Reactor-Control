@@ -5,6 +5,17 @@ Entry format:
 Version: X.Y.Z
 – change
 
+Version: 0.0.2
+
+– Terminal welcome now appears in a real round and in the submarine editor's Test Mode (vanilla TestGameMode showed the welcome once without adding it to history).
+– Light components on the terminal (including the header glow) have allowingameediting turned off, so their color panel cannot steal the Terminal UI.
+– Captain checks use the character job, the ID card job, and the card tags id_captain and jobid:captain. In editor Test Mode, if the character has no job, pin and lockdown are allowed when the controlled character holds any ID card (SPEC 5.3). Captain-check results are written to the F3 console.
+– Trailing tofu glyphs on replies are fixed: Windows newlines are normalized so a leftover CR is not shown as an unknown character.
+– Long replies, including help, are wrapped at the 200-character Terminal/chat limit (SPEC 6.1).
+– `status` no longer ends with two "Unknown command" lines. The cause was that status lines beginning with "ARC" were written into the Terminal history and then parsed as new commands. The poller now snapshots the history count before handling a command, and WriteLine advances the seen-line cursor, so replies are not treated as input. The same fix applies to unprefixed `status` on the terminal and to `arc status` on the radio.
+– On the terminal, commands are unprefixed only (`status`, `help`, `on`). The `arc` prefix is not an alias there. On the radio the `arc` prefix stays mandatory. `help` lists the unprefixed commands; `arc help` on the radio lists the prefixed form. `help <command>` describes every command (description, usage, example, allowed values). `help help` is a valid one-sentence explanation (SPEC 6).
+– The reactor console lock visuals (greyed sliders, AutoTemp switch, and heat-pulse buttons, plus the red "Controlled by ARC" label) are applied every frame the HUD is open, from a postfix on UpdateHUDComponentSpecific as well as UpdateUIElementStates. Each Harmony patch logs OK or FAILED to the F3 console. The lock itself (setpoint overwrite and ServerEventRead restore) was already working.
+
 Version: 0.0.1
 
 – Added the ARC terminal item, using the final12 sprite and the three status lamps.

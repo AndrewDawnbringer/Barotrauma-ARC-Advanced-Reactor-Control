@@ -28,10 +28,10 @@
     <Holdable selectkey="Select" pickkey="Use" slots="Any,RightHand,LeftHand" msg="ItemMsgDetachWrench" MsgWhenDropped="ItemMsgPickupSelect" PickingTime="5.0" aimpos="65,-10" handle1="0,0" attachable="true" AllowInGameSpriteDepthEditing="true" aimable="true" attachedbydefault="true">
       <RequiredItem items="wrench,deattachtool" excludeditems="multitool" type="Equipped" />
     </Holdable>
-    <!-- LightOffset is in sprite pixels; the client multiplies it by item.Scale.
+    <!-- allowingameediting is false on every LightComponent so the color picker cannot steal the Terminal UI (Select). LightOffset is in sprite pixels; the client multiplies it by item.Scale.
          After the body crop, origin 0.5,0.5 is still final9 (172, 164);
          ARC plate center is still (172, 33); 131 px up -> LightOffset="0,131". -->
-    <LightComponent range="50" lightcolor="255,186,64,80" alphablend="true" powerconsumption="0" IsOn="true" castshadows="false" allowingameediting="true" LightOffset="0,131">
+    <LightComponent range="50" lightcolor="255,186,64,80" alphablend="true" powerconsumption="0" IsOn="true" castshadows="false" allowingameediting="false" LightOffset="0,131">
       <sprite texture="%ModDir%/Items/arc_terminal_final14_glow.png" sourcerect="0,0,264,328" depth="0.1" origin="0.5,0.5" alpha="1.0" />
     </LightComponent>
     <!-- Indicator lights: baked worn-lit overlays composited with game-style

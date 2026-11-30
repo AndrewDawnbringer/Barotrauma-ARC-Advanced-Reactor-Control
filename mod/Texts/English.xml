@@ -7,7 +7,7 @@
   <arc.pin.load_value_in>load_value_in</arc.pin.load_value_in>
   <arc.pin.fuel_in>fuel_in</arc.pin.fuel_in>
   <arc.pin.condition_in>condition_in</arc.pin.condition_in>
-  <arc.welcome>ARC - Advanced Reactor Control. Type "arc help" for commands.</arc.welcome>
+  <arc.welcome>ARC - Advanced Reactor Control. Type "help" for commands.</arc.welcome>
   <arc.status.noreactor>No reactor connection.</arc.status.noreactor>
   <arc.status.nopower>No power.</arc.status.nopower>
   <arc.status.header>ARC {master} / {mode}. Reactors: {n}.</arc.status.header>
@@ -22,8 +22,8 @@
   <arc.cond.degraded>[WARNING] ARC terminal at {x}%. Control is slower and less precise.</arc.cond.degraded>
   <arc.cond.reduced>[WARNING] ARC terminal at {x}%. Safe idle only, limited output.</arc.cond.reduced>
   <arc.cond.broken>[ALERT] ARC terminal broken. Reactors in cold shutdown. Repair with a screwdriver.</arc.cond.broken>
-  <arc.cmd.help>Commands: arc help, status, on, off, auto, manual, fission, turbine, limit, hp, restart, autorestart, fuelwarn, cond, overload, battery, pin, lockdown, chat, radio, alarm, light, log. Type "arc help &lt;command&gt;" for one command.</arc.cmd.help>
-  <arc.cmd.unknown>Unknown command. Type "arc help" for the list.</arc.cmd.unknown>
+  <arc.cmd.help>Commands: help, status, on, off, auto, manual, fission, turbine, limit, hp, restart, autorestart, fuelwarn, cond, overload, battery, pin, lockdown, chat, radio, alarm, light, log.&#10;Type "help &lt;command&gt;" for one command.</arc.cmd.help>
+  <arc.cmd.unknown>Unknown command. Type "help" for the list.</arc.cmd.unknown>
   <arc.cmd.badinput>Could not read that. {hint}</arc.cmd.badinput>
   <arc.cmd.on>ARC is on.</arc.cmd.on>
   <arc.cmd.off>ARC is off. The reactor is not controlled.</arc.cmd.off>
@@ -31,8 +31,8 @@
   <arc.cmd.manual>Manual mode. The reactor console is not locked. Protections still apply.</arc.cmd.manual>
   <arc.cmd.value>Current value: {v}</arc.cmd.value>
   <arc.cmd.needauto>That command is only used in automatic mode.</arc.cmd.needauto>
-  <arc.cmd.needmanual>That command is only used in manual mode. Type "arc manual" first.</arc.cmd.needmanual>
-  <arc.cmd.needon>ARC is off. Type "arc on" first.</arc.cmd.needon>
+  <arc.cmd.needmanual>That command is only used in manual mode. Type "manual" first. On the radio use "arc manual".</arc.cmd.needmanual>
+  <arc.cmd.needon>ARC is off. Type "on" first. On the radio use "arc on".</arc.cmd.needon>
   <arc.cmd.restart.ok>Restarted.</arc.cmd.restart.ok>
   <arc.cmd.restart.wait>Temperature is {t} C. Wait until it is below 45 C, then type arc restart.</arc.cmd.restart.wait>
   <arc.cmd.restart.none>There is no protection lock to clear.</arc.cmd.restart.none>
@@ -109,5 +109,101 @@
   <arc.help.light>Alarm light on or off.</arc.help.light>
   <arc.help.log>The last n events. Default 10, at most 50.</arc.help.log>
 
+  <arc.cmd.help.radio>Commands: arc help, arc status, arc on, arc off, arc auto, arc manual, arc fission, arc turbine, arc limit, arc hp, arc restart, arc autorestart,&#10;arc fuelwarn, arc cond, arc overload, arc battery, arc pin, arc lockdown, arc chat, arc radio, arc alarm, arc light, arc log.&#10;Type "arc help &lt;command&gt;" for one command.</arc.cmd.help.radio>
+  <arc.cmd.unknown.radio>Unknown command. Type "arc help" for the list.</arc.cmd.unknown.radio>
+  <arc.help.fmt.usage>Usage: {u}</arc.help.fmt.usage>
+  <arc.help.fmt.example>Example: {e}</arc.help.fmt.example>
+  <arc.help.fmt.values>Allowed: {v}</arc.help.fmt.values>
+  <arc.help.help>help lists the commands; help &lt;command&gt; describes one command.</arc.help.help>
+  <arc.help.help.radio>arc help lists the commands; arc help &lt;command&gt; describes one command. The arc prefix is required on the radio.</arc.help.help.radio>
+  <arc.help.status.desc>Shows the master switch, mode, protections, wiring, and each wired reactor and battery.</arc.help.status.desc>
+  <arc.help.status.usage>{p}status</arc.help.status.usage>
+  <arc.help.status.example>{p}status</arc.help.status.example>
+  <arc.help.status.values>No parameters.</arc.help.status.values>
+  <arc.help.on.desc>Turns ARC on. Default is off. Protections and control stay off until this is used.</arc.help.on.desc>
+  <arc.help.on.usage>{p}on</arc.help.on.usage>
+  <arc.help.on.example>{p}on</arc.help.on.example>
+  <arc.help.on.values>No parameters.</arc.help.on.values>
+  <arc.help.off.desc>Turns ARC off. Control, protections, and battery management stop, and the reactor console unlocks.</arc.help.off.desc>
+  <arc.help.off.usage>{p}off</arc.help.off.usage>
+  <arc.help.off.example>{p}off</arc.help.off.example>
+  <arc.help.off.values>No parameters.</arc.help.off.values>
+  <arc.help.auto.desc>Switches to automatic mode (the default). ARC sets fission and turbine from the load.</arc.help.auto.desc>
+  <arc.help.auto.usage>{p}auto</arc.help.auto.usage>
+  <arc.help.auto.example>{p}auto</arc.help.auto.example>
+  <arc.help.auto.values>No parameters.</arc.help.auto.values>
+  <arc.help.manual.desc>Switches to manual mode. The crew can also set the reactor at the console. Protections still apply.</arc.help.manual.desc>
+  <arc.help.manual.usage>{p}manual</arc.help.manual.usage>
+  <arc.help.manual.example>{p}manual</arc.help.manual.example>
+  <arc.help.manual.values>No parameters.</arc.help.manual.values>
+  <arc.help.fission.desc>Manual mode: set the fission-rate setpoint. With no number, prints the current setpoint.</arc.help.fission.desc>
+  <arc.help.fission.usage>{p}fission [0-100]</arc.help.fission.usage>
+  <arc.help.fission.example>{p}fission 50</arc.help.fission.example>
+  <arc.help.fission.values>A number from 0 to 100, or no value to print the current setpoint. Percent sign is optional.</arc.help.fission.values>
+  <arc.help.turbine.desc>Manual mode: set the turbine-output setpoint. With no number, prints the current setpoint.</arc.help.turbine.desc>
+  <arc.help.turbine.usage>{p}turbine [0-100]</arc.help.turbine.usage>
+  <arc.help.turbine.example>{p}turbine 40</arc.help.turbine.example>
+  <arc.help.turbine.values>A number from 0 to 100, or no value to print the current setpoint. Percent sign is optional.</arc.help.turbine.values>
+  <arc.help.limit.desc>Caps the combined output of the controlled reactors, in kW. With no value, prints the cap.</arc.help.limit.desc>
+  <arc.help.limit.usage>{p}limit &lt;kW&gt; | {p}limit off</arc.help.limit.usage>
+  <arc.help.limit.example>{p}limit 4000</arc.help.limit.example>
+  <arc.help.limit.values>A kW value of 0 or more, or off. Default: off.</arc.help.limit.values>
+  <arc.help.hp.desc>Turns heat protection on or off. Meltdown protection cannot be turned off.</arc.help.hp.desc>
+  <arc.help.hp.usage>{p}hp [on|off]</arc.help.hp.usage>
+  <arc.help.hp.example>{p}hp off</arc.help.hp.example>
+  <arc.help.hp.values>on, off, or no value to print the current setting. Default: on.</arc.help.hp.values>
+  <arc.help.restart.desc>Clears a protection lock, an emergency shutdown, or a cold shutdown after power loss, and restarts.</arc.help.restart.desc>
+  <arc.help.restart.usage>{p}restart</arc.help.restart.usage>
+  <arc.help.restart.example>{p}restart</arc.help.restart.example>
+  <arc.help.restart.values>No parameters. Only works below 45 C.</arc.help.restart.values>
+  <arc.help.autorestart.desc>After a trip, restart on its own once the reactor is below 45 C.</arc.help.autorestart.desc>
+  <arc.help.autorestart.usage>{p}autorestart [on|off]</arc.help.autorestart.usage>
+  <arc.help.autorestart.example>{p}autorestart on</arc.help.autorestart.example>
+  <arc.help.autorestart.values>on, off, or no value to print the current setting. Default: off.</arc.help.autorestart.values>
+  <arc.help.fuelwarn.desc>Per-rod fuel warning threshold, in percent.</arc.help.fuelwarn.desc>
+  <arc.help.fuelwarn.usage>{p}fuelwarn [1-50]</arc.help.fuelwarn.usage>
+  <arc.help.fuelwarn.example>{p}fuelwarn 10</arc.help.fuelwarn.example>
+  <arc.help.fuelwarn.values>A number from 1 to 50, or no value to print the current threshold. Default: 5.</arc.help.fuelwarn.values>
+  <arc.help.cond.desc>Reactor-condition warning threshold, in percent.</arc.help.cond.desc>
+  <arc.help.cond.usage>{p}cond [0-100] | {p}cond off</arc.help.cond.usage>
+  <arc.help.cond.example>{p}cond 25</arc.help.cond.example>
+  <arc.help.cond.values>A number from 0 to 100, off, or no value to print the current threshold. Default: 30.</arc.help.cond.values>
+  <arc.help.overload.desc>Overload warning when the load stays higher than the reactors and batteries can supply.</arc.help.overload.desc>
+  <arc.help.overload.usage>{p}overload [on|off]</arc.help.overload.usage>
+  <arc.help.overload.example>{p}overload off</arc.help.overload.example>
+  <arc.help.overload.values>on, off, or no value to print the current setting. Default: on.</arc.help.overload.values>
+  <arc.help.battery.desc>Battery management: enable it, set priority, charging, or the reserve.</arc.help.battery.desc>
+  <arc.help.battery.usage>{p}battery [on|off] | {p}battery prio [on|off] | {p}battery charge [on|off|auto] | {p}battery reserve [0-100]</arc.help.battery.usage>
+  <arc.help.battery.example>{p}battery prio on</arc.help.battery.example>
+  <arc.help.battery.values>on or off (management), prio on or off (default on), charge on, off, or auto (default auto), reserve 0-100 (default 10).</arc.help.battery.values>
+  <arc.help.pin.desc>Captain only: set or clear the 4-digit PIN. Entering the PIN is not a command: type only the digits when prompted.</arc.help.pin.desc>
+  <arc.help.pin.usage>{p}pin set &lt;4 digits&gt; | {p}pin clear</arc.help.pin.usage>
+  <arc.help.pin.example>{p}pin set 1234</arc.help.pin.example>
+  <arc.help.pin.values>set followed by exactly four digits, or clear. Default: no PIN.</arc.help.pin.values>
+  <arc.help.lockdown.desc>Captain only: lock or unlock terminal commands. Control keeps running with the last settings.</arc.help.lockdown.desc>
+  <arc.help.lockdown.usage>{p}lockdown [on|off]</arc.help.lockdown.usage>
+  <arc.help.lockdown.example>{p}lockdown off</arc.help.lockdown.example>
+  <arc.help.lockdown.values>on, off, or no value to print the current setting. Default: off.</arc.help.lockdown.values>
+  <arc.help.chat.desc>Master switch for ARC chat messages. The terminal display is not affected.</arc.help.chat.desc>
+  <arc.help.chat.usage>{p}chat [on|off]</arc.help.chat.usage>
+  <arc.help.chat.example>{p}chat off</arc.help.chat.example>
+  <arc.help.chat.values>on, off, or no value to print the current setting. Default: on.</arc.help.chat.values>
+  <arc.help.radio.desc>Accept or refuse radio commands. The terminal still accepts typed commands when this is off.</arc.help.radio.desc>
+  <arc.help.radio.usage>{p}radio [on|off]</arc.help.radio.usage>
+  <arc.help.radio.example>{p}radio off</arc.help.radio.example>
+  <arc.help.radio.values>on, off, or no value to print the current setting. Default: on.</arc.help.radio.values>
+  <arc.help.alarm.desc>Alarm sound on or off, or play a test.</arc.help.alarm.desc>
+  <arc.help.alarm.usage>{p}alarm [on|off|test]</arc.help.alarm.usage>
+  <arc.help.alarm.example>{p}alarm test</arc.help.alarm.example>
+  <arc.help.alarm.values>on, off, test, or no value to print the current setting. Default: on.</arc.help.alarm.values>
+  <arc.help.light.desc>Alarm light on or off.</arc.help.light.desc>
+  <arc.help.light.usage>{p}light [on|off]</arc.help.light.usage>
+  <arc.help.light.example>{p}light off</arc.help.light.example>
+  <arc.help.light.values>on, off, or no value to print the current setting. Default: on.</arc.help.light.values>
+  <arc.help.log.desc>Shows the most recent events (protection, restart, alarm, lockdown, failed PIN).</arc.help.log.desc>
+  <arc.help.log.usage>{p}log [n]</arc.help.log.usage>
+  <arc.help.log.example>{p}log 20</arc.help.log.example>
+  <arc.help.log.values>An optional count from 1 to 50. Default: 10.</arc.help.log.values>
 </infotexts>
+
 

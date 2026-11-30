@@ -469,14 +469,14 @@ public partial class ArcTerminal
         return t;
     }
 
-    private void HandleCommandLine(string raw)
+    internal void HandleCommandLine(string raw, bool fromRadio, Character? user = null)
     {
         if (raw.Length > 200)
         {
             raw = raw[..200];
         }
 
-        Character? user = FindSelectedUser();
+        user ??= FindSelectedUser();
         if (IsPinPending(user))
         {
             PromptPin();
@@ -489,15 +489,12 @@ public partial class ArcTerminal
             return;
         }
 
-        string head = parts[0].ToLowerInvariant();
-        if (head != "arc" && head != "help")
+        if (!TryParseCommand(parts, fromRadio, out string cmd, out string? arg))
         {
             return;
         }
 
-        bool lockdownOff = head == "arc" && parts.Length >= 3
-            && parts[1].Equals("lockdown", StringComparison.OrdinalIgnoreCase)
-            && parts[2].Equals("off", StringComparison.OrdinalIgnoreCase);
+        bool lockdownOff = cmd == "lockdown" && (arg?.StartsWith("off", StringComparison.OrdinalIgnoreCase) ?? false);
         if (_lockdown && !lockdownOff)
         {
             WriteLine(T("arc.lockdown.on"));
@@ -508,7 +505,7 @@ public partial class ArcTerminal
             WriteLine(T("arc.access.captain"));
             return;
         }
-        if (!lockdownOff && !MayAccess(user, out string accessReply, forRadio: false))
+        if (!lockdownOff && !MayAccess(user, out string accessReply, fromRadio))
         {
             WriteLine(accessReply);
             return;
@@ -526,34 +523,38 @@ public partial class ArcTerminal
         }
         _commandTimes.Enqueue(now);
 
-        if (head == "help" && parts.Length == 1)
+        ExecuteCommand(cmd, arg, user, fromRadio);
+    }
+
+    /// <summary>
+    /// Terminal: unprefixed only (status, on, off, ...). Radio: "arc" prefix required.
+    /// </summary>
+    private static bool TryParseCommand(string[] parts, bool fromRadio, out string cmd, out string? arg)
+    {
+        cmd = "";
+        arg = null;
+        if (parts.Length == 0)
         {
-            WriteLine(T("arc.cmd.help"));
-            return;
+            return false;
         }
 
-        string cmd = head == "help" ? "help" : (parts.Length > 1 ? parts[1].ToLowerInvariant() : "help");
-        string? arg = null;
-        if (head == "arc" && parts.Length > 2)
+        string head = parts[0].ToLowerInvariant();
+        if (fromRadio)
         {
-            arg = string.Join(" ", parts, 2, parts.Length - 2);
-        }
-        else if (head == "help" && parts.Length > 1)
-        {
-            cmd = "help";
-            arg = parts[1];
-        }
-        else if (head == "arc" && parts.Length == 2 && parts[1].Equals("help", StringComparison.OrdinalIgnoreCase) is false)
-        {
-            arg = null;
-        }
-        if (head == "arc" && parts.Length > 1 && parts[1].Equals("help", StringComparison.OrdinalIgnoreCase))
-        {
-            cmd = "help";
-            arg = parts.Length > 2 ? parts[2] : null;
+            if (head != "arc")
+            {
+                return false;
+            }
+
+            cmd = parts.Length > 1 ? parts[1].ToLowerInvariant() : "help";
+            arg = parts.Length > 2 ? string.Join(" ", parts, 2, parts.Length - 2) : null;
+            return true;
         }
 
-        ExecuteCommand(cmd, arg, user);
+        // Terminal: no "arc &lt;cmd&gt;" alias. A leading "arc" is an unknown command.
+        cmd = head;
+        arg = parts.Length > 1 ? string.Join(" ", parts, 1, parts.Length - 1) : null;
+        return true;
     }
 
     private static string[] SplitCommand(string raw)
@@ -561,12 +562,12 @@ public partial class ArcTerminal
         return raw.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
     }
 
-    private void ExecuteCommand(string cmd, string? arg, Character? user)
+    private void ExecuteCommand(string cmd, string? arg, Character? user, bool fromRadio)
     {
         switch (cmd)
         {
             case "help":
-                WriteLine(arg == null ? T("arc.cmd.help") : HelpFor(arg));
+                WriteHelp(arg, fromRadio);
                 break;
             case "status":
                 WriteStatus();
@@ -641,16 +642,52 @@ public partial class ArcTerminal
                 WriteLog(arg);
                 break;
             default:
-                WriteLine(T("arc.cmd.unknown"));
+                WriteLine(T(fromRadio ? "arc.cmd.unknown.radio" : "arc.cmd.unknown"));
                 break;
         }
     }
 
-    private static string HelpFor(string name)
+    private static readonly string[] HelpCommands =
     {
-        string key = "arc.help." + name.Trim().ToLowerInvariant();
-        string text = T(key);
-        return text == key ? T("arc.cmd.unknown") : text;
+        "help", "status", "on", "off", "auto", "manual", "fission", "turbine",
+        "limit", "hp", "restart", "autorestart", "fuelwarn", "cond", "overload",
+        "battery", "pin", "lockdown", "chat", "radio", "alarm", "light", "log",
+    };
+
+    private void WriteHelp(string? name, bool fromRadio)
+    {
+        if (string.IsNullOrEmpty(name))
+        {
+            WriteLine(T(fromRadio ? "arc.cmd.help.radio" : "arc.cmd.help"));
+            return;
+        }
+
+        string cmd = name.Trim().ToLowerInvariant();
+        if (cmd == "help")
+        {
+            WriteLine(T(fromRadio ? "arc.help.help.radio" : "arc.help.help"));
+            return;
+        }
+
+        if (Array.IndexOf(HelpCommands, cmd) < 0)
+        {
+            WriteLine(T(fromRadio ? "arc.cmd.unknown.radio" : "arc.cmd.unknown"));
+            return;
+        }
+
+        string descKey = "arc.help." + cmd + ".desc";
+        string desc = T(descKey);
+        if (desc == descKey)
+        {
+            WriteLine(T(fromRadio ? "arc.cmd.unknown.radio" : "arc.cmd.unknown"));
+            return;
+        }
+
+        string prefix = fromRadio ? "arc " : "";
+        WriteLine(desc);
+        WriteLine(T("arc.help.fmt.usage", ("u", T("arc.help." + cmd + ".usage", ("p", prefix)))));
+        WriteLine(T("arc.help.fmt.example", ("e", T("arc.help." + cmd + ".example", ("p", prefix)))));
+        WriteLine(T("arc.help.fmt.values", ("v", T("arc.help." + cmd + ".values"))));
     }
 
     private void SetManual(string what, string? arg, ref float target)

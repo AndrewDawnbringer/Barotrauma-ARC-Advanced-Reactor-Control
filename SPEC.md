@@ -237,7 +237,7 @@ By default, anyone who can reach the terminal may use it (under the game's own `
 
 ### 5.3 PIN
 
-1) An optional 4-digit PIN. The captain (with an `id_captain` card) sets it with `arc pin set <4 digits>` and clears it with `arc pin clear`.
+1) An optional 4-digit PIN. The captain sets it with `pin set <4 digits>` and clears it with `pin clear` (on the radio: `arc pin set` / `arc pin clear`). The captain is recognized by the character's job (`JobIdentifier` / `HasJob("captain")`), the ID card's job (`IdCard.OwnerJobId` / `OwnerJob.Identifier`), and the card item tags `id_captain` and `jobid:captain`. `OwnerTagSet` / `OwnerTags` alone are not used as the captain check.
 2) If a PIN is set, and the player has not unlocked the terminal yet in this round, the terminal itself prompts: the display shows "PIN:", and the player types **only the 4 digits**, with no command. The typed digits are shown as asterisks. After a successful entry, that player is not prompted again for the rest of the round.
 3) Failed attempts:
    1) after 3 failed attempts, no further attempt is allowed for 60 seconds,
@@ -245,11 +245,12 @@ By default, anyone who can reach the terminal may use it (under the game's own `
 4) The failed-attempt counter is **shared per terminal**, not per player.
 5) The typed PIN does not appear in the terminal history and is not written to the server log.
 6) The PIN is stored with the terminal's saved data (section 15). It is not encrypted: anyone who opens the submarine file can see it. This must be stated in the mod description.
+7) In the submarine editor's Test Mode the test character may have no job. If the character has no job, `pin` and `lockdown` are allowed when that character is the controlled character and holds any ID card (`IdCard` / `identitycard`). This exception applies only in Test Mode. In a real round the job or captain tags still apply.
 
 ### 5.4 Lockdown
 
-1) In lockdown the terminal accepts no commands. The exception is `arc lockdown off`, which only the captain may issue.
-2) `arc lockdown on`: the captain can also put the terminal into lockdown by hand.
+1) In lockdown the terminal accepts no commands. The exception is `lockdown off` (on the radio: `arc lockdown off`), which only the captain may issue.
+2) `lockdown on` (on the radio: `arc lockdown on`): the captain can also put the terminal into lockdown by hand.
 3) During lockdown, ARC control, protections, and warnings **keep running** with the last settings. Only commands are blocked.
 4) Clearing the lockdown resets the failed PIN-attempt counter.
 
@@ -257,44 +258,50 @@ By default, anyone who can reach the terminal may use it (under the game's own `
 
 ### 6.1 Rules
 
-1) Only lines with the `arc` prefix are handled. Plain `help` also works.
-2) Case does not matter, and extra spaces are ignored. The `%` sign is optional, and both a comma and a decimal point are accepted.
-3) Setter commands with no parameter print the current value.
-4) On bad input, the reply says what is wrong and what to type.
-5) A line is at most 200 characters (the game's chat-message limit). Long replies are split across several lines.
-6) Rate limit: at most 5 commands per second per terminal.
-7) Command words are English and are not translated. Replies appear in the player's own language (14.4).
-8) A command may come from the terminal or from the radio (6.3). A radio command is subject to the same PIN, ID card, lockdown, and failure counter.
+1) On the terminal, commands have no prefix: the first word is the command (`status`, `on`, `help`). The `arc` prefix is not an alias on the terminal; a leading `arc` is treated as an unknown command.
+2) On the radio, the `arc` prefix is mandatory (`arc status`, `arc help`). Without it, the line is ordinary radio chat and is not handled as a command (6.3).
+3) Case does not matter, and extra spaces are ignored. The `%` sign is optional, and both a comma and a decimal point are accepted.
+4) Setter commands with no parameter print the current value.
+5) On bad input, the reply says what is wrong and what to type.
+6) A line is at most 200 characters (the game's chat-message limit). Long replies are split across several lines.
+7) Rate limit: at most 5 commands per second per terminal.
+8) Command words are English and are not translated. Replies appear in the player's own language (14.4).
+9) A command may come from the terminal or from the radio (6.3). A radio command is subject to the same PIN, ID card, lockdown, and failure counter.
+10) `help` on the terminal lists the unprefixed commands. `arc help` on the radio lists the same commands with the `arc` prefix. `help <command>` (or `arc help <command>` on the radio) describes every command: a short description, usage, an example, and the allowed values. `help help` (or `arc help help`) is a valid one-sentence explanation, not an error.
 
 ### 6.2 Full command list
 
+The table shows the terminal form. On the radio, put `arc` in front of each command (`arc status`, `arc pin set 1234`).
+
 | Command | Effect | Default |
 |---|---|---|
-| `arc help [command]` | A short list, or a detailed description of one command. | |
-| `arc status` | Full state: master switch, mode, protections, docking, and per reactor temperature, fission, turbine, output, load, rods, condition, missing wires, and batteries. | |
-| `arc on` / `arc off` | Master switch. When off, ARC does nothing (including protections, warnings, battery management, and docking), and the reactor console unlocks. | off |
-| `arc auto` / `arc manual` | Operating mode. | auto |
-| `arc fission <0-100>` | Manual mode: fission-rate setpoint. Error in automatic mode. | |
-| `arc turbine <0-100>` | Manual mode: turbine-output setpoint. Error in automatic mode. | |
-| `arc limit <kW>` / `arc limit off` | Upper cap on the combined output of the reactors (7.6). Replaces the old `arc output`. | off |
-| `arc hp on\|off` | Heat protection on/off (9.2). | on |
-| `arc autorestart on\|off` | Automatic restart after a protection shutdown, once the reactor has cooled (9.4). | off |
-| `arc restart` | Clears the protection lock, an emergency shutdown, or a cold shutdown after power loss, and restarts, but only below 45 °C (9.4). | |
-| `arc fuelwarn <1-50>` | Fuel-warning threshold, per rod, in percent (section 10). | 5% |
-| `arc cond <0-100>` / `arc cond off` | Reactor-condition warning threshold, in percent (9.6). | 30% |
-| `arc overload on\|off` | Overload warning: the load is higher than the reactors can supply (9.7). | on |
-| `arc dock on\|off` | Docking automation on/off (section 12): warm idle and charging at a friendly outpost. | on |
-| `arc battery on\|off` | Battery management on/off (section 11). This also does not run under `arc off`. | on |
-| `arc battery prio on\|off` | Battery priority: the batteries carry the load first (11.3). | on |
-| `arc battery charge on\|off\|auto` | Charging: `on` always, `off` never (both override docking charge), `auto` lets ARC decide (11.4). | auto |
-| `arc battery reserve <0-100>` | Reserve: below this percentage ARC holds the batteries back and the reactor carries the full load (11.3). | 10% |
-| `arc pin set <4 digits>` / `arc pin clear` | Set or clear the PIN, captain's card only (5.3). Entering the PIN is not a command: the terminal prompts for it. | no PIN |
-| `arc lockdown on\|off` | Lockdown on/off, captain only (5.4). | off |
-| `arc chat on\|off` | Master switch for ARC chat messages (14.2). | on |
-| `arc radio on\|off` | Accept radio commands (6.3). | on |
-| `arc alarm on\|off\|test` | Alarm sound on/off, or a test. | on |
-| `arc light on\|off` | Alarm light on/off. | on |
-| `arc log [n]` | The last n events (protection, docking, alarm, lockdown) with timestamps. | n = 10 |
+| `help [command]` | A short list, or a detailed description of one command. | |
+| `status` | Full state: master switch, mode, protections, docking, and per reactor temperature, fission, turbine, output, load, rods, condition, missing wires, and batteries. | |
+| `on` / `off` | Master switch. When off, ARC does nothing (including protections, warnings, battery management, and docking), and the reactor console unlocks. | off |
+| `auto` / `manual` | Operating mode. | auto |
+| `fission <0-100>` | Manual mode: fission-rate setpoint. Error in automatic mode. | |
+| `turbine <0-100>` | Manual mode: turbine-output setpoint. Error in automatic mode. | |
+| `limit <kW>` / `limit off` | Upper cap on the combined output of the reactors (7.6). Replaces the old `arc output`. | off |
+| `hp on\|off` | Heat protection on/off (9.2). | on |
+| `autorestart on\|off` | Automatic restart after a protection shutdown, once the reactor has cooled (9.4). | off |
+| `restart` | Clears the protection lock, an emergency shutdown, or a cold shutdown after power loss, and restarts, but only below 45 °C (9.4). | |
+| `fuelwarn <1-50>` | Fuel-warning threshold, per rod, in percent (section 10). | 5% |
+| `cond <0-100>` / `cond off` | Reactor-condition warning threshold, in percent (9.6). | 30% |
+| `overload on\|off` | Overload warning: the load is higher than the reactors can supply (9.7). | on |
+| `dock on\|off` | Docking automation on/off (section 12): warm idle and charging at a friendly outpost. | on |
+| `battery on\|off` | Battery management on/off (section 11). This also does not run under `off`. | on |
+| `battery prio on\|off` | Battery priority: the batteries carry the load first (11.3). | on |
+| `battery charge on\|off\|auto` | Charging: `on` always, `off` never (both override docking charge), `auto` lets ARC decide (11.4). | auto |
+| `battery reserve <0-100>` | Reserve: below this percentage ARC holds the batteries back and the reactor carries the full load (11.3). | 10% |
+| `pin set <4 digits>` / `pin clear` | Set or clear the PIN, captain's card only (5.3). Entering the PIN is not a command: the terminal prompts for it. | no PIN |
+| `lockdown on\|off` | Lockdown on/off, captain only (5.4). | off |
+| `chat on\|off` | Master switch for ARC chat messages (14.2). | on |
+| `radio on\|off` | Accept radio commands (6.3). | on |
+| `alarm on\|off\|test` | Alarm sound on/off, or a test. | on |
+| `light on\|off` | Alarm light on/off. | on |
+| `log [n]` | The last n events (protection, docking, alarm, lockdown) with timestamps. | n = 10 |
+
+Command words themselves are unchanged from earlier drafts; only the terminal prefix was dropped (6.1).
 
 Changes from the 0.1 list:
 
@@ -304,7 +311,7 @@ Changes from the 0.1 list:
 
 ### 6.3 Radio control (Endy's decision)
 
-`arc` commands may also be issued over radio chat if the player has a headset (a picked-up `WifiComponent` linked to chat), the device can transmit, and the player is within the terminal's radio range. The same PIN, ID card, lockdown, and failure counter apply as at the terminal. `arc radio on|off`, on by default.
+Commands may also be issued over radio chat if the player has a headset (a picked-up `WifiComponent` linked to chat), the device can transmit, and the player is within the terminal's radio range. On the radio the `arc` prefix is mandatory (`arc status`, `arc help`); without it the line is ordinary radio chat. The same PIN, ID card, lockdown, and failure counter apply as at the terminal. `radio on|off` (on the radio: `arc radio on|off`), on by default.
 
 1) **This is feasible** without an official chat hook, using Harmony patches [verified, source: FakeFishGames/Barotrauma `f3a7e78`]. The official plugin API (`HookDelegates.cs`) does not offer a chat event.
 2) Multiplayer: the client message arrives through `ChatMessage.ServerRead` (`GameServer.ClientReadIngame`, 1518), then `GameServer.SendChatMessage` decides the type and, for radio, checks `ChatMessage.CanUseRadio` (4031-4034). The plugin patches `SendChatMessage`: if the type is radio, the text is an ARC command, `arc radio` is on, and the player is in range, the command is processed.

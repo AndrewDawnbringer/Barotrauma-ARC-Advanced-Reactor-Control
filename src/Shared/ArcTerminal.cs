@@ -2,7 +2,9 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using Barotrauma;
+using Barotrauma.Plugins;
 using Barotrauma.Items.Components;
+using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 
 namespace ARC;
@@ -69,9 +71,9 @@ public partial class ArcTerminal : Powered
         _terminal = FindTerminalComponent(Item);
         if (_terminal != null && string.IsNullOrEmpty(GetTerminalWelcome(_terminal)))
         {
-            SetTerminalWelcome(_terminal, T("arc.welcome"));
+            SetTerminalWelcome(_terminal, "arc.welcome");
         }
-
+        EnsureWelcome();
     }
 
     public override void Update(float deltaTime, Camera cam)
@@ -79,6 +81,7 @@ public partial class ArcTerminal : Powered
         base.Update(deltaTime, cam);
         if (!IsNetworkClient)
         {
+            EnsureWelcome();
             PollTerminalCommands();
             UpdateFeatures(deltaTime);
             UpdateControl(deltaTime);
@@ -115,7 +118,7 @@ public partial class ArcTerminal : Powered
         {
             value = value.Replace("{" + name + "}", replacement, StringComparison.Ordinal);
         }
-        return value;
+        return value.Replace("\\n", "\n", StringComparison.Ordinal);
     }
 
     private void PollTerminalCommands()
@@ -137,7 +140,9 @@ public partial class ArcTerminal : Powered
             _historySeen = 0;
         }
 
-        for (int i = _historySeen; i < history.Count; i++)
+        // Snapshot the count so replies written during handling are not parsed as commands.
+        int end = history.Count;
+        for (int i = _historySeen; i < end; i++)
         {
             object? message = history[i];
             if (message == null)
@@ -148,14 +153,15 @@ public partial class ArcTerminal : Powered
             {
                 continue;
             }
-            string line = GetMessageText(message)?.Trim() ?? "";
+            string line = GetMessageText(message)?.Trim().Trim('\r') ?? "";
             if (line.Length == 0)
             {
                 continue;
             }
-            HandleCommandLine(line);
+            HandleCommandLine(line, fromRadio: false);
         }
-        _historySeen = history.Count;
+        IList? after = GetMessageHistory(_terminal);
+        _historySeen = after?.Count ?? end;
     }
 
     private static ItemComponent? FindTerminalComponent(Item item)
@@ -207,6 +213,71 @@ public partial class ArcTerminal : Powered
         terminal.GetType().GetProperty("WelcomeMessage")?.SetValue(terminal, text);
     }
 
+    internal static void DebugLog(string message)
+    {
+        try
+        {
+            PluginServiceProvider.GetService<IDebugConsole>()
+                .NewMessage("[ARC] " + message, Color.Cyan);
+        }
+        catch
+        {
+            // Debug output must never break control or plugin load.
+        }
+    }
+
+    private bool _welcomeEnsured;
+
+    private void EnsureWelcome()
+    {
+        if (_welcomeEnsured)
+        {
+            return;
+        }
+
+        _terminal ??= FindTerminalComponent(Item);
+        if (_terminal == null)
+        {
+            return;
+        }
+
+        IList? history = GetMessageHistory(_terminal);
+        if (history != null)
+        {
+            foreach (object? message in history)
+            {
+                if (message != null && IsWelcomeMessage(message))
+                {
+                    _welcomeEnsured = true;
+                    _historySeen = history.Count;
+                    return;
+                }
+            }
+        }
+
+        // In TestGameMode the vanilla Terminal shows the welcome once without
+        // adding it to history, then clears DisplayedWelcomeMessage, so a later
+        // open has a blank screen. Always add it to history as a welcome line.
+        string welcome = T("arc.welcome");
+        MethodInfo? show = _terminal.GetType().GetMethod(
+            "ShowOnDisplay",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        if (show != null)
+        {
+            object color = _terminal.GetType().GetProperty("TextColor")?.GetValue(_terminal) ?? Color.LimeGreen;
+            show.Invoke(_terminal, new object[] { welcome, true, color, true });
+        }
+        else
+        {
+            _terminal.GetType().GetProperty("ShowMessage")?.SetValue(_terminal, welcome);
+        }
+
+        history = GetMessageHistory(_terminal);
+        _historySeen = history?.Count ?? _historySeen;
+        _welcomeEnsured = true;
+        DebugLog("Welcome written to terminal history (" + (_historySeen) + " lines). HasPower=" + HasPower + ".");
+    }
+
     internal void WriteLine(string text)
     {
         if (string.IsNullOrEmpty(text))
@@ -216,12 +287,9 @@ public partial class ArcTerminal : Powered
 
         if (_outputCapture != null)
         {
-            foreach (string line in text.Split('\n'))
+            foreach (string line in SplitReplyLines(text))
             {
-                if (!string.IsNullOrEmpty(line))
-                {
-                    _outputCapture.Add(line);
-                }
+                _outputCapture.Add(line);
             }
             return;
         }
@@ -237,20 +305,23 @@ public partial class ArcTerminal : Powered
         {
             return;
         }
-        MethodInfo? send = _terminal.GetType().GetMethod("SendOutput", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-        foreach (string line in text.Split('\n'))
+
+        // Prefer ShowMessage / ShowOnDisplay: SendOutput also emits signal_out
+        // and is missing on the dedicated server.
+        MethodInfo? show = _terminal.GetType().GetMethod(
+            "ShowOnDisplay",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        PropertyInfo? showMessage = _terminal.GetType().GetProperty("ShowMessage");
+        object color = _terminal.GetType().GetProperty("TextColor")?.GetValue(_terminal) ?? Color.LimeGreen;
+        foreach (string line in SplitReplyLines(text))
         {
-            if (string.IsNullOrEmpty(line))
+            if (show != null)
             {
-                continue;
-            }
-            if (send != null)
-            {
-                send.Invoke(_terminal, new object[] { line });
+                show.Invoke(_terminal, new object[] { line, true, color, false });
             }
             else
             {
-                _terminal.GetType().GetProperty("ShowMessage")?.SetValue(_terminal, line);
+                showMessage?.SetValue(_terminal, line);
             }
         }
         IList? history = GetMessageHistory(_terminal);
@@ -260,6 +331,36 @@ public partial class ArcTerminal : Powered
         }
     }
 
+    private const int MaxReplyLineLength = 200;
+
+    private static IEnumerable<string> SplitReplyLines(string text)
+    {
+        string normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+        foreach (string raw in normalized.Split('\n'))
+        {
+            string line = raw.TrimEnd();
+            if (line.Length == 0)
+            {
+                continue;
+            }
+
+            while (line.Length > MaxReplyLineLength)
+            {
+                int cut = line.LastIndexOf(' ', MaxReplyLineLength);
+                if (cut < MaxReplyLineLength / 2)
+                {
+                    cut = MaxReplyLineLength;
+                }
+                yield return line[..cut].TrimEnd();
+                line = line[cut..].TrimStart();
+            }
+
+            if (line.Length > 0)
+            {
+                yield return line;
+            }
+        }
+    }
     private void UpdateStatusLamps()
     {
         var wired = GetWiredReactors();

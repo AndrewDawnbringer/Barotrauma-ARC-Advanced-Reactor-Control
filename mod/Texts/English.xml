@@ -2,14 +2,4 @@
 <infotexts language="English" nowhitespace="false" translatedname="English">
   <entityname.arc_terminal>ARC terminal</entityname.arc_terminal>
   <entitydescription.arc_terminal>Advanced Reactor Control terminal. Wire the reactor signal and control connections to use it.</entitydescription.arc_terminal>
-  <arc.pin.temperature_in>Temperature (from reactor)</arc.pin.temperature_in>
-  <arc.pin.meltdown_warning_in>Meltdown warning (from reactor)</arc.pin.meltdown_warning_in>
-  <arc.pin.power_value_in>Power value (from reactor)</arc.pin.power_value_in>
-  <arc.pin.load_value_in>Load value (from reactor)</arc.pin.load_value_in>
-  <arc.pin.fuel_in>Fuel (from reactor)</arc.pin.fuel_in>
-  <arc.pin.fuel_percentage_in>Fuel percentage (from reactor)</arc.pin.fuel_percentage_in>
-  <arc.pin.condition_in>Condition (from reactor)</arc.pin.condition_in>
-  <arc.pin.shutdown>Shutdown (to reactor)</arc.pin.shutdown>
-  <arc.pin.set_fissionrate>Set fission rate (to reactor)</arc.pin.set_fissionrate>
-  <arc.pin.set_turbineoutput>Set turbine output (to reactor)</arc.pin.set_turbineoutput>
 </infotexts>

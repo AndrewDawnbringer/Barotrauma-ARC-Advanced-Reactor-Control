@@ -31,8 +31,8 @@ public class ArcTerminal : Powered
         ("power_value_in", "power_value_out"),
         ("load_value_in", "load_value_out"),
         ("fuel_in", "fuel_out"),
-        ("fuel_percentage_in", "fuel_percentage_left"),
         ("condition_in", "condition_out"),
+        ("fuel_percentage_in", "fuel_percentage_left"),
     };
 
     private static readonly string[] ControlOutputs =

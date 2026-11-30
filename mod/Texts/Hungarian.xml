@@ -22,7 +22,7 @@
   <arc.cond.degraded>[FIGYELMEZTETÉS] Az ARC terminál {x}%-on van. Az irányítás lassabb és pontatlanabb.</arc.cond.degraded>
   <arc.cond.reduced>[FIGYELMEZTETÉS] Az ARC terminál {x}%-on van. Csak biztonságos üresjárat, korlátozott teljesítmény.</arc.cond.reduced>
   <arc.cond.broken>[RIASZTÁS] Az ARC terminál tönkrement. A reaktorok hideg leállásban vannak. Javítsd csavarhúzóval.</arc.cond.broken>
-  <arc.cmd.help>Parancsok: arc help, status, on, off, auto, manual, fission, turbine, limit, hp, restart, autorestart. Egy parancshoz: "arc help &lt;parancs&gt;".</arc.cmd.help>
+  <arc.cmd.help>Parancsok: arc help, status, on, off, auto, manual, fission, turbine, limit, hp, restart, autorestart, fuelwarn, cond, overload, battery, pin, lockdown, chat, radio, alarm, light, log. Egy parancshoz: "arc help &lt;parancs&gt;".</arc.cmd.help>
   <arc.cmd.unknown>Ismeretlen parancs. A listához írd be: "arc help".</arc.cmd.unknown>
   <arc.cmd.badinput>Ezt nem sikerült értelmezni. {hint}</arc.cmd.badinput>
   <arc.cmd.on>Az ARC be van kapcsolva.</arc.cmd.on>
@@ -54,4 +54,59 @@
   <arc.help.hp>A hővédelem be- vagy kikapcsolása. A magolvadásvédelem nem kapcsolható ki.</arc.help.hp>
   <arc.help.restart>Feloldja a védelmirögzítést vagy a hideg leállást, és újraindít, de csak 45 C alatt.</arc.help.restart>
   <arc.help.autorestart>Leoldás után 45 C alatt magától újraindít. Alapértelmezés szerint ki van kapcsolva.</arc.help.autorestart>
+<arc.console.locked>Az ARC vezérli</arc.console.locked>
+  <arc.pin.prompt>PIN:</arc.pin.prompt>
+  <arc.pin.ok>PIN elfogadva.</arc.pin.ok>
+  <arc.pin.fail>Hibás PIN. {n}. próbálkozás.</arc.pin.fail>
+  <arc.pin.lockout>Túl sok hibás PIN. Várj 60 másodpercet.</arc.pin.lockout>
+  <arc.cmd.pin.on>A PIN be van állítva.</arc.cmd.pin.on>
+  <arc.cmd.pin.off>A PIN törölve.</arc.cmd.pin.off>
+  <arc.lockdown.on>[RIASZTÁS] A terminál zárva. Csak a kapitány oldhatja fel.</arc.lockdown.on>
+  <arc.cmd.lockdown.off>A zár feloldva.</arc.cmd.lockdown.off>
+  <arc.access.card>Ehhez a terminálhoz azonosítókártya kell.</arc.access.card>
+  <arc.access.captain>Ezt csak a kapitány teheti meg.</arc.access.captain>
+  <arc.cmd.emergency>[RIASZTÁS] Vészleállítás a reaktor konzoljáról. 45 C alatt írd be: arc restart.</arc.cmd.emergency>
+  <arc.cmd.fuelwarn>Üzemanyag-figyelmeztetés küszöbe: {v}</arc.cmd.fuelwarn>
+  <arc.cmd.cond>Reaktorkondíció-figyelmeztetés: {v}%</arc.cmd.cond>
+  <arc.cmd.cond.off>A reaktorkondíció-figyelmeztetés ki van kapcsolva.</arc.cmd.cond.off>
+  <arc.cmd.overload.on>A túlterhelés-figyelmeztetés be van kapcsolva.</arc.cmd.overload.on>
+  <arc.cmd.overload.off>A túlterhelés-figyelmeztetés ki van kapcsolva.</arc.cmd.overload.off>
+  <arc.cmd.battery.on>Az akkumulátorkezelés be van kapcsolva.</arc.cmd.battery.on>
+  <arc.cmd.battery.off>Az akkumulátorkezelés ki van kapcsolva.</arc.cmd.battery.off>
+  <arc.cmd.batteryprio.on>Az akkumulátor-elsőbbség be van kapcsolva.</arc.cmd.batteryprio.on>
+  <arc.cmd.batteryprio.off>Az akkumulátor-elsőbbség ki van kapcsolva. A reaktor viszi a terhelést.</arc.cmd.batteryprio.off>
+  <arc.cmd.batterycharge>Akkumulátortöltés: {v}.</arc.cmd.batterycharge>
+  <arc.cmd.chat.on>A csevegőüzenetek be vannak kapcsolva.</arc.cmd.chat.on>
+  <arc.cmd.chat.off>A csevegőüzenetek ki vannak kapcsolva.</arc.cmd.chat.off>
+  <arc.cmd.radio.on>A rádióparancsok be vannak kapcsolva.</arc.cmd.radio.on>
+  <arc.cmd.radio.off>A rádióparancsok ki vannak kapcsolva. A terminál továbbra is fogadja a begépelt parancsokat.</arc.cmd.radio.off>
+  <arc.cmd.alarm.on>A riasztóhang be van kapcsolva.</arc.cmd.alarm.on>
+  <arc.cmd.alarm.off>A riasztóhang ki van kapcsolva.</arc.cmd.alarm.off>
+  <arc.cmd.alarm.test>Riasztás teszt.</arc.cmd.alarm.test>
+  <arc.cmd.light.on>A riasztófény be van kapcsolva.</arc.cmd.light.on>
+  <arc.cmd.light.off>A riasztófény ki van kapcsolva.</arc.cmd.light.off>
+  <arc.log.empty>Még nincs esemény.</arc.log.empty>
+  <arc.log.emergency>Vészleállítás, {n}. reaktor.</arc.log.emergency>
+  <arc.log.pinfail>Sikertelen PIN-próba.</arc.log.pinfail>
+  <arc.fuel.empty>[FIGYELMEZTETÉS] A(z) {n}. reaktor {r}. rúdja: üres.</arc.fuel.empty>
+  <arc.fuel.rod>[FIGYELMEZTETÉS] A(z) {n}. reaktor {r}. rúdja: {x}% van hátra.</arc.fuel.rod>
+  <arc.warn.reactorcond>[FIGYELMEZTETÉS] A(z) {n}. reaktor kondíciója {x}%.</arc.warn.reactorcond>
+  <arc.warn.overload>[FIGYELMEZTETÉS] Túlterhelés: a terhelés nagyobb, mint amit a reaktorok és az akkumulátorok el tudnak látni.</arc.warn.overload>
+  <arc.cond.repaired>A terminál meg van javítva. Az automatikus vezérlés ismét elérhető.</arc.cond.repaired>
+  <arc.status.terminal>ARC terminál kondíciója: {x}%.</arc.status.terminal>
+  <arc.status.battery>Akkumulátorok: {on}, elsőbbség {prio}, töltés {charge}, tartalék {reserve}%.</arc.status.battery>
+  <arc.status.batteryitem>Akkumulátor {name}: {x}% (ugyanazon a hálózaton).</arc.status.batteryitem>
+  <arc.status.batteryother>Akkumulátor {name}: {x}% (külön hálózaton).</arc.status.batteryother>
+  <arc.help.fuelwarn>Rúdonkénti üzemanyag-figyelmeztetés, 1-50 százalék. Alapértelmezés: 5.</arc.help.fuelwarn>
+  <arc.help.cond>Reaktorkondíció-figyelmeztetés, 0-100, vagy off. Alapértelmezés: 30.</arc.help.cond>
+  <arc.help.overload>Túlterhelés-figyelmeztetés be vagy ki. Alapértelmezés: be.</arc.help.overload>
+  <arc.help.battery>Akkumulátorkezelés: arc battery on|off, prio on|off, charge on|off|auto, reserve 0-100. Alap: on, prio on, charge auto, reserve 10.</arc.help.battery>
+  <arc.help.pin>Csak a kapitány: arc pin set 1234 vagy arc pin clear. A PIN négy számjegy, amikor a terminál kéri.</arc.help.pin>
+  <arc.help.lockdown>Csak a kapitány: a terminálparancsok zárolása vagy feloldása. A vezérlés tovább fut.</arc.help.lockdown>
+  <arc.help.chat>A csevegőüzenetek főkapcsolója.</arc.help.chat>
+  <arc.help.radio>Rádióparancsok fogadása vagy elutasítása. Alapértelmezés: be.</arc.help.radio>
+  <arc.help.alarm>Riasztóhang be, ki, vagy teszt.</arc.help.alarm>
+  <arc.help.light>Riasztófény be vagy ki.</arc.help.light>
+  <arc.help.log>Az utolsó n esemény. Alap: 10, legfeljebb 50.</arc.help.log>
 </infotexts>
+

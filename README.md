@@ -4,10 +4,10 @@ A non-profit Barotrauma mod that adds a terminal-controlled reactor management s
 
 The three status lamps on the right side of the terminal (see `SPEC.md` section 14.2.1): green = normal operation, red = alarm (overheating or overload), blue = low fuel or low reactor condition. The C# plugin drives them.
 
-- Status: **design phase**, not yet implemented. The plan is in [`SPEC.md`](SPEC.md).
+- Status: early implementation (automatic control, terminal UI, Harmony console lock, battery priority, radio commands). The plan is in [`SPEC.md`](SPEC.md).
 - Version: none yet
 - Game version: `1.15.33.2`
-- Technical basis: the game's official C# plugin API (since 1.15.30), plus Harmony (HarmonyX). LuaCs is not a dependency.
+- Technical basis: the game's official C# plugin API (since 1.15.30), plus Harmony (HarmonyX). LuaCs is not a dependency. Harmony patches live in `src/Shared/ArcHarmonyPatches.cs` and must be rechecked after every game update. At runtime the plugin uses the game's own `0Harmony.dll`; a copy is not shipped. CI compiles against the HarmonyX 2.16.0 NuGet package (same version as the game, compile-time only).
 - Steam Workshop ID: none yet
 
 The `mod` folder is the canonical content. It is copied into the game's `LocalMods` folder, not the other way around.
@@ -27,7 +27,7 @@ The `mod` folder is the canonical content. It is copied into the game's `LocalMo
 
 ## Building and installing
 
-The plugin compiles against the official FakeFish NuGet reference assemblies (`Barotrauma.ReferenceAssemblies.Vanilla` and `.Libraries`, version 1.15.33.2). A game install is not required to compile.
+The plugin compiles against the official FakeFish NuGet reference assemblies (`Barotrauma.ReferenceAssemblies.Vanilla` and `.Libraries`, version 1.15.33.2). A game install is not required to compile. If `GameDir` is set in `UserBuildData.props`, the local build references the game's `0Harmony.dll` instead of the HarmonyX NuGet package.
 
 To copy the built mod into LocalMods, set the target in `UserBuildData.props` or with the `ARC_DEPLOY_DIR` environment variable. `UserBuildData.props.example` is the template; the filled-in `UserBuildData.props` is not part of the repository.
 

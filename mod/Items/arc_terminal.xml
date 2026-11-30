@@ -62,7 +62,7 @@
       <sprite texture="%ModDir%/Items/arc_terminal_final14_lights_lamp_blue.png" sourcerect="0,0,264,328" depth="0.025" origin="0.5,0.5" alpha="1.0" />
     </LightComponent>
     <!-- Vanilla Terminal UI for arc commands (Select). Power draw is on ArcTerminal (SPEC 4.3). -->
-    <Terminal canbeselected="true" selectkey="Select" msg="ItemMsgInteractSelect" AllowInGameEditing="false" UseMonospaceFont="true" AutoScrollToBottom="true" LineStartSymbol="&gt; " WelcomeMessage="">
+    <Terminal canbeselected="true" selectkey="Select" msg="ItemMsgInteractSelect" AllowInGameEditing="false" UseMonospaceFont="true" AutoScrollToBottom="true" LineStartSymbol="ARC&gt; " WelcomeMessage="arc.welcome">
       <GuiFrame relativesize="0.4,0.45" anchor="Center" style="ItemUI" />
     </Terminal>
     <!-- Custom component registered by the plugin. -->

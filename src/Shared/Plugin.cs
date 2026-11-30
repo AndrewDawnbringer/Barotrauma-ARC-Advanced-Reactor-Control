@@ -13,6 +13,8 @@ public sealed class Plugin : IBarotraumaPlugin
         PluginServiceProvider.GetService<IItemComponentRegistrar>()
             .RegisterItemComponent<ArcTerminal>();
 
+        ArcHarmony.Patch();
+
         PluginServiceProvider.GetService<IDebugConsole>()
             .NewMessage("ARC plugin loaded.", Color.Lime);
     }
@@ -23,5 +25,6 @@ public sealed class Plugin : IBarotraumaPlugin
 
     public void Dispose()
     {
+        ArcHarmony.Unpatch();
     }
 }

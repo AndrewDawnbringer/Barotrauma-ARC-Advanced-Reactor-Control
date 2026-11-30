@@ -80,6 +80,7 @@ public partial class ArcTerminal : Powered
         if (!IsNetworkClient)
         {
             PollTerminalCommands();
+            UpdateFeatures(deltaTime);
             UpdateControl(deltaTime);
         }
         UpdateStatusLamps();
@@ -208,15 +209,49 @@ public partial class ArcTerminal : Powered
 
     internal void WriteLine(string text)
     {
+        if (string.IsNullOrEmpty(text))
+        {
+            return;
+        }
+
+        if (_outputCapture != null)
+        {
+            foreach (string line in text.Split('\n'))
+            {
+                if (!string.IsNullOrEmpty(line))
+                {
+                    _outputCapture.Add(line);
+                }
+            }
+            return;
+        }
+
+        // SPEC 4.3 / 4.8.2: the display is dark while unpowered.
+        if (!HasPower)
+        {
+            return;
+        }
+
         _terminal ??= FindTerminalComponent(Item);
-        if (_terminal == null || string.IsNullOrEmpty(text))
+        if (_terminal == null)
         {
             return;
         }
         MethodInfo? send = _terminal.GetType().GetMethod("SendOutput", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
         foreach (string line in text.Split('\n'))
         {
-            send?.Invoke(_terminal, new object[] { line });
+            if (string.IsNullOrEmpty(line))
+            {
+                continue;
+            }
+            if (send != null)
+            {
+                send.Invoke(_terminal, new object[] { line });
+            }
+            else
+            {
+                _terminal.GetType().GetProperty("ShowMessage")?.SetValue(_terminal, line);
+            }
         }
         IList? history = GetMessageHistory(_terminal);
         if (history != null)

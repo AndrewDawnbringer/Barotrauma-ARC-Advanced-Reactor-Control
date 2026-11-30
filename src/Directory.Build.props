@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project>
+  <Import Project="$(MSBuildThisFileDirectory)..\UserBuildData.props" Condition="Exists('$(MSBuildThisFileDirectory)..\UserBuildData.props')" />
+
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <LangVersion>latest</LangVersion>
@@ -37,5 +39,21 @@
       <_Parameter1>RepositoryUrl</_Parameter1>
       <_Parameter2>https://github.com/AndrewDawnbringer/Barotrauma-ARC-Advanced-Reactor-Control</_Parameter2>
     </AssemblyAttribute>
+  </ItemGroup>
+<!-- Runtime Harmony is the 0Harmony.dll that ships with the game (HarmonyX).
+       Local builds reference that file when GameDir is set in UserBuildData.props.
+       CI has no game install, so it compiles against the HarmonyX 2.16.0 NuGet package
+       (same version as the game). The package is never copied into the mod. -->
+  <PropertyGroup>
+    <GameHarmonyPath Condition="'$(GameDir)' != ''">$([MSBuild]::NormalizePath('$(GameDir)\0Harmony.dll'))</GameHarmonyPath>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(GameHarmonyPath)' != '' and Exists('$(GameHarmonyPath)')">
+    <Reference Include="0Harmony">
+      <HintPath>$(GameHarmonyPath)</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition="'$(GameHarmonyPath)' == '' or !Exists('$(GameHarmonyPath)')">
+    <PackageReference Include="HarmonyX" Version="2.16.0" ExcludeAssets="runtime" PrivateAssets="all" />
   </ItemGroup>
 </Project>

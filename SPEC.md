@@ -66,6 +66,9 @@ Out of scope:
    3) bot reactor operation (`ReactorBase.CrewAIOperate`, 8.6),
    4) a broken or unpowered ARC (`arc on`, in control): keep the controlled reactors in cold shutdown and the console locked (4.3, 4.8, 8.5),
    5) intercepting radio commands: `GameServer.SendChatMessage` in multiplayer, `CrewManager.AddSinglePlayerChatMessage` in single player (6.3).
+
+All of these patches live in `src/Shared/ArcHarmonyPatches.cs`. They hook game internals and must be rechecked after every game update. At runtime the plugin uses the `0Harmony.dll` that ships with the game (HarmonyX 2.16.0). The mod does not ship a copy. Local builds reference that file when `GameDir` is set; CI compiles against the HarmonyX 2.16.0 NuGet package (compile-time only).
+
 6) File layout:
 
 ```
@@ -308,7 +311,7 @@ Changes from the 0.1 list:
 3) Single player: in `CrewManager` chat input, the type becomes `ChatMessageType.Radio` if radio mode or the `r`/`radio` prefix is used and `CanUseRadio` is true (CrewManager.cs, 168-181). The plugin patches `CrewManager.AddSinglePlayerChatMessage`. [test]: the command reaches the plugin in both single player and multiplayer.
 4) Radio is recognized when the type is `ChatMessageType.Radio` and `CanUseRadio` is true. That checks whether the character's inventory has a picked-up item with a `WifiComponent`, whether `LinkToChat` is on, and whether `CanTransmit` is true (not jammed, and `HasRequiredContainedItems` is satisfied). The vanilla `headset` (`Content\Items\Jobgear\misc.xml`) has a range of 35000 and `LinkToChat` is on. Since the 0.18 update this headset **has no** required battery: the `CanTransmit` contained-items check is true on an empty list. If another radio item requires a battery, the game already asks for it.
 5) Distance: the ARC terminal **does not** get a `WifiComponent`, so the terminal needs no battery and no channel. The plugin compares the distance between the player's picked-up radio `WorldPosition` and the terminal `WorldPosition` with the radio's `Range`, the same way `WifiComponent.CanReceive` uses the sender's range (162-180). The terminal position is more accurate than the submarine origin.
-6) If several terminals are in range, the command reaches the nearest one the player is allowed to use (PIN, card, lockdown) [proposal].
+6) If several terminals are in range, the command reaches the nearest one the player is allowed to use (card and lockdown; a PIN is then entered on that terminal).
 7) The plugin **swallows** the radio command (and the PIN in particular): it is not broadcast as a radio transmission to others. The reply is a direct message to the sender (`SendDirectChatMessage`, or the local chat in single player). The PIN is therefore not overheard.
 8) Ordinary (non-radio) chat does not control ARC. Voice chat (VOIP) does not either. The terminal UI keeps working as usual, including when `arc radio` is off.
 9) Limits: if the radio is jammed (`JamTimer`), `CanUseRadio` is false and the command does not go through. There is no channel matching on the terminal, because it has no wifi component. [test]: edge of range, another submarine, jamming, no card, PIN over the radio.

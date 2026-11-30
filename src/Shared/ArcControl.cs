@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Globalization;
 using System.Reflection;
 using System.Text;
@@ -297,6 +298,11 @@ public partial class ArcTerminal
             load = Math.Min(load, cap);
         }
 
+        // SPEC 11.3: with battery priority, the reactors only supply the remainder
+        // (or go to warm idle if the batteries can cover the whole load).
+        load = EffectiveLoad(participants, load);
+        bool warmIdle = load <= 0.01f && _batteryOn && _batteryPrio;
+
         float u = sumMax > 0f ? Math.Clamp(load / sumMax, 0f, 1f) : 0f;
 
         foreach (Reactor reactor in participants)
@@ -304,7 +310,7 @@ public partial class ArcTerminal
             float fuel = Math.Max(0.0001f, reactor.AvailableFuel);
             float capFission = Math.Min(100f, fuel);
             float tMax = Math.Min(100f, Math.Max(0f, capFission * fuel / TargetTemperature - TargetTemperature));
-            float turbineSet = Math.Min(100f * u, tMax);
+            float turbineSet = warmIdle ? 0f : Math.Min(100f * u, tMax);
 
             // Heat protection starts reducing fission at 55 C (SPEC 9.2), before the 59 C trip.
             float fission = FissionFor(reactor, fuel, capFission);
@@ -362,6 +368,11 @@ public partial class ArcTerminal
 
     private void ApplyManual(List<Reactor> owned, float deltaTime, bool degraded)
     {
+        // SPEC 11.3.6: in manual mode ARC only holds the batteries back to the reserve.
+        if (_batteryOn)
+        {
+            UpdateBatteryHoldback(owned);
+        }
         foreach (Reactor reactor in owned)
         {
             SetReactor(reactor, _manualFission, _manualTurbine, powerOn: reactor.PowerOn, deltaTime, degraded);
@@ -378,7 +389,7 @@ public partial class ArcTerminal
                 ShutdownReactor(reactor);
             }
         }
-        if (announceBroken && !_warnedBroken)
+        if (announceBroken && HasPower && !_warnedBroken)
         {
             _warnedBroken = true;
             WriteLine(T("arc.cond.broken"));
@@ -465,6 +476,13 @@ public partial class ArcTerminal
             raw = raw[..200];
         }
 
+        Character? user = FindSelectedUser();
+        if (IsPinPending(user))
+        {
+            PromptPin();
+            return;
+        }
+
         string[] parts = SplitCommand(raw);
         if (parts.Length == 0)
         {
@@ -474,6 +492,25 @@ public partial class ArcTerminal
         string head = parts[0].ToLowerInvariant();
         if (head != "arc" && head != "help")
         {
+            return;
+        }
+
+        bool lockdownOff = head == "arc" && parts.Length >= 3
+            && parts[1].Equals("lockdown", StringComparison.OrdinalIgnoreCase)
+            && parts[2].Equals("off", StringComparison.OrdinalIgnoreCase);
+        if (_lockdown && !lockdownOff)
+        {
+            WriteLine(T("arc.lockdown.on"));
+            return;
+        }
+        if (_lockdown && lockdownOff && !HasCaptainCard(user))
+        {
+            WriteLine(T("arc.access.captain"));
+            return;
+        }
+        if (!lockdownOff && !MayAccess(user, out string accessReply, forRadio: false))
+        {
+            WriteLine(accessReply);
             return;
         }
 
@@ -499,7 +536,7 @@ public partial class ArcTerminal
         string? arg = null;
         if (head == "arc" && parts.Length > 2)
         {
-            arg = parts[2];
+            arg = string.Join(" ", parts, 2, parts.Length - 2);
         }
         else if (head == "help" && parts.Length > 1)
         {
@@ -516,7 +553,7 @@ public partial class ArcTerminal
             arg = parts.Length > 2 ? parts[2] : null;
         }
 
-        ExecuteCommand(cmd, arg);
+        ExecuteCommand(cmd, arg, user);
     }
 
     private static string[] SplitCommand(string raw)
@@ -524,7 +561,7 @@ public partial class ArcTerminal
         return raw.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
     }
 
-    private void ExecuteCommand(string cmd, string? arg)
+    private void ExecuteCommand(string cmd, string? arg, Character? user)
     {
         switch (cmd)
         {
@@ -541,6 +578,7 @@ public partial class ArcTerminal
             case "off":
                 _masterOn = false;
                 _protectionLock = false;
+                RestoreManagedBatteries();
                 WriteLine(T("arc.cmd.off"));
                 break;
             case "auto":
@@ -568,6 +606,39 @@ public partial class ArcTerminal
                 break;
             case "autorestart":
                 SetFlag(arg, ref _autoRestart, "arc.cmd.autorestart.on", "arc.cmd.autorestart.off");
+                break;
+            case "fuelwarn":
+                SetThreshold(arg, ref _fuelWarnPercent, 1f, 50f, "arc.cmd.fuelwarn", "%");
+                break;
+            case "cond":
+                SetCond(arg);
+                break;
+            case "overload":
+                SetFlag(arg, ref _overloadOn, "arc.cmd.overload.on", "arc.cmd.overload.off");
+                break;
+            case "battery":
+                SetBattery(arg);
+                break;
+            case "pin":
+                SetPin(arg, user);
+                break;
+            case "lockdown":
+                SetLockdown(arg, user);
+                break;
+            case "chat":
+                SetFlag(arg, ref _chatOn, "arc.cmd.chat.on", "arc.cmd.chat.off");
+                break;
+            case "radio":
+                SetFlag(arg, ref _radioOn, "arc.cmd.radio.on", "arc.cmd.radio.off");
+                break;
+            case "alarm":
+                SetAlarm(arg);
+                break;
+            case "light":
+                SetFlag(arg, ref _lightOn, "arc.cmd.light.on", "arc.cmd.light.off");
+                break;
+            case "log":
+                WriteLog(arg);
                 break;
             default:
                 WriteLine(T("arc.cmd.unknown"));
@@ -720,9 +791,174 @@ public partial class ArcTerminal
         {
             sb.AppendLine(T("arc.status.noreactor"));
         }
+        sb.AppendLine(T("arc.status.terminal",
+            ("x", Item.ConditionPercentage.ToString("0", CultureInfo.InvariantCulture))));
+        sb.AppendLine(T("arc.status.battery",
+            ("on", _batteryOn ? "on" : "off"),
+            ("prio", _batteryPrio ? "on" : "off"),
+            ("charge", _batteryChargeMode == 1 ? "on" : (_batteryChargeMode == 2 ? "off" : "auto")),
+            ("reserve", _batteryReserve.ToString("0", CultureInfo.InvariantCulture))));
+        foreach (var (battery, onGrid) in GetBatteries(wired.Count > 0 ? wired : null))
+        {
+            sb.AppendLine(T(onGrid ? "arc.status.batteryitem" : "arc.status.batteryother",
+                ("name", battery.Item.Name ?? battery.Item.Prefab.Identifier.ToString()),
+                ("x", battery.ChargePercentage.ToString("0", CultureInfo.InvariantCulture))));
+        }
         WriteLine(sb.ToString().TrimEnd());
     }
 
+
+    private void SetThreshold(string? arg, ref float value, float min, float max, string key, string suffix)
+    {
+        if (string.IsNullOrEmpty(arg))
+        {
+            WriteLine(T("arc.cmd.value", ("v", value.ToString("0.##", CultureInfo.InvariantCulture) + suffix)));
+            return;
+        }
+        if (!TryParseNumber(arg, out float parsed) || parsed < min || parsed > max)
+        {
+            WriteLine(T("arc.cmd.badinput", ("hint", "Use a number from " + min.ToString("0", CultureInfo.InvariantCulture) + " to " + max.ToString("0", CultureInfo.InvariantCulture) + ".")));
+            return;
+        }
+        value = parsed;
+        WriteLine(T("arc.cmd.value", ("v", value.ToString("0.##", CultureInfo.InvariantCulture) + suffix)));
+    }
+
+    private void SetCond(string? arg)
+    {
+        if (string.IsNullOrEmpty(arg))
+        {
+            WriteLine(T("arc.cmd.cond", ("v", _condWarnPercent.ToString("0.##", CultureInfo.InvariantCulture))));
+            return;
+        }
+        if (arg.Equals("off", StringComparison.OrdinalIgnoreCase))
+        {
+            _condWarnPercent = 0f;
+            WriteLine(T("arc.cmd.cond.off"));
+            return;
+        }
+        SetThreshold(arg, ref _condWarnPercent, 0f, 100f, "arc.cmd.cond", "%");
+    }
+
+    private void SetBattery(string? arg)
+    {
+        string[] parts = string.IsNullOrEmpty(arg) ? Array.Empty<string>() : SplitCommand(arg);
+        if (parts.Length == 0 || parts[0] is "on" or "off")
+        {
+            if (parts.Length == 0)
+            {
+                WriteLine(T(_batteryOn ? "arc.cmd.battery.on" : "arc.cmd.battery.off"));
+                return;
+            }
+            SetFlag(parts[0], ref _batteryOn, "arc.cmd.battery.on", "arc.cmd.battery.off");
+            if (!_batteryOn)
+            {
+                RestoreManagedBatteries();
+            }
+            return;
+        }
+        if (parts[0] == "prio")
+        {
+            SetFlag(parts.Length > 1 ? parts[1] : null, ref _batteryPrio, "arc.cmd.batteryprio.on", "arc.cmd.batteryprio.off");
+            return;
+        }
+        if (parts[0] == "charge")
+        {
+            string? mode = parts.Length > 1 ? parts[1] : null;
+            if (string.IsNullOrEmpty(mode))
+            {
+                WriteLine(T("arc.cmd.batterycharge", ("v", _batteryChargeMode == 1 ? "on" : (_batteryChargeMode == 2 ? "off" : "auto"))));
+                return;
+            }
+            if (mode.Equals("on", StringComparison.OrdinalIgnoreCase)) { _batteryChargeMode = 1; }
+            else if (mode.Equals("off", StringComparison.OrdinalIgnoreCase)) { _batteryChargeMode = 2; }
+            else if (mode.Equals("auto", StringComparison.OrdinalIgnoreCase)) { _batteryChargeMode = 0; }
+            else
+            {
+                WriteLine(T("arc.cmd.badinput", ("hint", "Use on, off, or auto.")));
+                return;
+            }
+            WriteLine(T("arc.cmd.batterycharge", ("v", mode.ToLowerInvariant())));
+            return;
+        }
+        if (parts[0] == "reserve")
+        {
+            string? value = parts.Length > 1 ? parts[1] : null;
+            SetThreshold(value, ref _batteryReserve, 0f, 100f, "arc.cmd.batteryreserve", "%");
+            return;
+        }
+        WriteLine(T("arc.cmd.unknown"));
+    }
+
+    private void SetPin(string? arg, Character? user)
+    {
+        if (!HasCaptainCard(user))
+        {
+            WriteLine(T("arc.access.captain"));
+            return;
+        }
+        string[] parts = string.IsNullOrEmpty(arg) ? Array.Empty<string>() : SplitCommand(arg);
+        if (parts.Length == 0)
+        {
+            WriteLine(string.IsNullOrEmpty(_pin) ? T("arc.cmd.pin.off") : T("arc.cmd.pin.on"));
+            return;
+        }
+        if (parts[0].Equals("clear", StringComparison.OrdinalIgnoreCase))
+        {
+            _pin = "";
+            _pinUnlocked.Clear();
+            _pinFails = 0;
+            _pinPrompted = false;
+            WriteLine(T("arc.cmd.pin.off"));
+            return;
+        }
+        if (parts[0].Equals("set", StringComparison.OrdinalIgnoreCase) && parts.Length > 1)
+        {
+            string digits = parts[1];
+            if (digits.Length != 4 || !digits.All(char.IsDigit))
+            {
+                WriteLine(T("arc.cmd.badinput", ("hint", "Use four digits, for example arc pin set 1234.")));
+                return;
+            }
+            _pin = digits;
+            _pinUnlocked.Clear();
+            _pinPrompted = false;
+            WriteLine(T("arc.cmd.pin.on"));
+            return;
+        }
+        WriteLine(T("arc.cmd.badinput", ("hint", "Use arc pin set 1234 or arc pin clear.")));
+    }
+
+    private void SetLockdown(string? arg, Character? user)
+    {
+        if (!HasCaptainCard(user))
+        {
+            WriteLine(T("arc.access.captain"));
+            return;
+        }
+        bool previous = _lockdown;
+        SetFlag(arg, ref _lockdown, "arc.lockdown.on", "arc.cmd.lockdown.off");
+        if (previous && !_lockdown)
+        {
+            _pinFails = 0;
+            _pinLockoutTimer = 0f;
+        }
+        if (_lockdown)
+        {
+            LogEvent(T("arc.lockdown.on"));
+        }
+    }
+
+    private void SetAlarm(string? arg)
+    {
+        if (!string.IsNullOrEmpty(arg) && arg.Equals("test", StringComparison.OrdinalIgnoreCase))
+        {
+            WriteLine(T("arc.cmd.alarm.test"));
+            LogEvent(T("arc.cmd.alarm.test"));
+            return;
+        }
+        SetFlag(arg, ref _alarmOn, "arc.cmd.alarm.on", "arc.cmd.alarm.off");
+    }
     private static bool TryParseNumber(string raw, out float value)
     {
         string s = raw.Trim().TrimEnd('%').Replace(',', '.');

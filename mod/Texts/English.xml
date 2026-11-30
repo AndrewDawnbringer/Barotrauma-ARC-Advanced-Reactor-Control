@@ -22,7 +22,7 @@
   <arc.cond.degraded>[WARNING] ARC terminal at {x}%. Control is slower and less precise.</arc.cond.degraded>
   <arc.cond.reduced>[WARNING] ARC terminal at {x}%. Safe idle only, limited output.</arc.cond.reduced>
   <arc.cond.broken>[ALERT] ARC terminal broken. Reactors in cold shutdown. Repair with a screwdriver.</arc.cond.broken>
-  <arc.cmd.help>Commands: arc help, status, on, off, auto, manual, fission, turbine, limit, hp, restart, autorestart. Type "arc help &lt;command&gt;" for one command.</arc.cmd.help>
+  <arc.cmd.help>Commands: arc help, status, on, off, auto, manual, fission, turbine, limit, hp, restart, autorestart, fuelwarn, cond, overload, battery, pin, lockdown, chat, radio, alarm, light, log. Type "arc help &lt;command&gt;" for one command.</arc.cmd.help>
   <arc.cmd.unknown>Unknown command. Type "arc help" for the list.</arc.cmd.unknown>
   <arc.cmd.badinput>Could not read that. {hint}</arc.cmd.badinput>
   <arc.cmd.on>ARC is on.</arc.cmd.on>
@@ -54,4 +54,60 @@
   <arc.help.hp>Heat protection on or off. Meltdown protection cannot be turned off.</arc.help.hp>
   <arc.help.restart>Clears a protection lock or a cold shutdown and restarts, but only below 45 C.</arc.help.restart>
   <arc.help.autorestart>After a trip, restart on its own once the reactor is below 45 C. Off by default.</arc.help.autorestart>
+<arc.console.locked>Controlled by ARC</arc.console.locked>
+  <arc.pin.prompt>PIN:</arc.pin.prompt>
+  <arc.pin.ok>PIN accepted.</arc.pin.ok>
+  <arc.pin.fail>Incorrect PIN. Attempt {n}.</arc.pin.fail>
+  <arc.pin.lockout>Too many failed PIN attempts. Wait 60 seconds.</arc.pin.lockout>
+  <arc.cmd.pin.on>A PIN is set.</arc.cmd.pin.on>
+  <arc.cmd.pin.off>The PIN has been cleared.</arc.cmd.pin.off>
+  <arc.lockdown.on>[ALERT] Terminal locked down. Only the captain can unlock it.</arc.lockdown.on>
+  <arc.cmd.lockdown.off>Lockdown cleared.</arc.cmd.lockdown.off>
+  <arc.access.card>An ID card is required to use this terminal.</arc.access.card>
+  <arc.access.captain>Only the captain can do that.</arc.access.captain>
+  <arc.cmd.emergency>[ALERT] Emergency shutdown at the reactor console. Type arc restart when temperature is below 45 C.</arc.cmd.emergency>
+  <arc.cmd.fuelwarn>Fuel warning threshold: {v}</arc.cmd.fuelwarn>
+  <arc.cmd.cond>Reactor condition warning: {v}%</arc.cmd.cond>
+  <arc.cmd.cond.off>Reactor condition warning is off.</arc.cmd.cond.off>
+  <arc.cmd.overload.on>Overload warning is on.</arc.cmd.overload.on>
+  <arc.cmd.overload.off>Overload warning is off.</arc.cmd.overload.off>
+  <arc.cmd.battery.on>Battery management is on.</arc.cmd.battery.on>
+  <arc.cmd.battery.off>Battery management is off.</arc.cmd.battery.off>
+  <arc.cmd.batteryprio.on>Battery priority is on.</arc.cmd.batteryprio.on>
+  <arc.cmd.batteryprio.off>Battery priority is off. The reactor carries the load.</arc.cmd.batteryprio.off>
+  <arc.cmd.batterycharge>Battery charging: {v}.</arc.cmd.batterycharge>
+  <arc.cmd.chat.on>Chat messages are on.</arc.cmd.chat.on>
+  <arc.cmd.chat.off>Chat messages are off.</arc.cmd.chat.off>
+  <arc.cmd.radio.on>Radio commands are on.</arc.cmd.radio.on>
+  <arc.cmd.radio.off>Radio commands are off. The terminal still accepts typed commands.</arc.cmd.radio.off>
+  <arc.cmd.alarm.on>Alarm sound is on.</arc.cmd.alarm.on>
+  <arc.cmd.alarm.off>Alarm sound is off.</arc.cmd.alarm.off>
+  <arc.cmd.alarm.test>Alarm test.</arc.cmd.alarm.test>
+  <arc.cmd.light.on>Alarm light is on.</arc.cmd.light.on>
+  <arc.cmd.light.off>Alarm light is off.</arc.cmd.light.off>
+  <arc.log.empty>No events yet.</arc.log.empty>
+  <arc.log.emergency>Emergency shutdown, reactor {n}.</arc.log.emergency>
+  <arc.log.pinfail>Failed PIN attempt.</arc.log.pinfail>
+  <arc.fuel.empty>[WARNING] Reactor {n}, rod {r}: empty.</arc.fuel.empty>
+  <arc.fuel.rod>[WARNING] Reactor {n}, rod {r}: {x}% left.</arc.fuel.rod>
+  <arc.warn.reactorcond>[WARNING] Reactor {n} condition {x}%.</arc.warn.reactorcond>
+  <arc.warn.overload>[WARNING] Overload: the load is higher than the reactors and batteries can supply.</arc.warn.overload>
+  <arc.cond.repaired>The terminal has been repaired. Automatic control is available again.</arc.cond.repaired>
+  <arc.status.terminal>ARC terminal condition: {x}%.</arc.status.terminal>
+  <arc.status.battery>Batteries: {on}, priority {prio}, charge {charge}, reserve {reserve}%.</arc.status.battery>
+  <arc.status.batteryitem>Battery {name}: {x}% (same grid).</arc.status.batteryitem>
+  <arc.status.batteryother>Battery {name}: {x}% (on a separate grid).</arc.status.batteryother>
+  <arc.help.fuelwarn>Per-rod fuel warning threshold, 1-50 percent. Default 5.</arc.help.fuelwarn>
+  <arc.help.cond>Reactor condition warning threshold, 0-100, or off. Default 30.</arc.help.cond>
+  <arc.help.overload>Overload warning on or off. Default on.</arc.help.overload>
+  <arc.help.battery>Battery management: arc battery on|off, prio on|off, charge on|off|auto, reserve 0-100. Defaults: on, prio on, charge auto, reserve 10.</arc.help.battery>
+  <arc.help.pin>Captain only: arc pin set 1234 or arc pin clear. Enter the PIN as four digits when prompted.</arc.help.pin>
+  <arc.help.lockdown>Captain only: lock or unlock the terminal commands. Control keeps running.</arc.help.lockdown>
+  <arc.help.chat>Master switch for ARC chat messages.</arc.help.chat>
+  <arc.help.radio>Accept or refuse radio commands. Default on.</arc.help.radio>
+  <arc.help.alarm>Alarm sound on, off, or test.</arc.help.alarm>
+  <arc.help.light>Alarm light on or off.</arc.help.light>
+  <arc.help.log>The last n events. Default 10, at most 50.</arc.help.log>
+
 </infotexts>
+

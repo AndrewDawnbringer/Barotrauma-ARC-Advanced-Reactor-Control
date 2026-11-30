@@ -94,26 +94,28 @@ The connection panel supports up to 256 pins, which is more than enough [verifie
 
 Inputs:
 
-| Pin | Purpose |
-|---|---|
-| `power_in` | Power supply (4.3). |
-| `temperature_in` | From the reactor's `temperature_out` output. |
-| `meltdown_warning_in` | From the reactor's `meltdown_warning` output. |
-| `power_value_in` | From the reactor's `power_value_out` output. |
-| `load_value_in` | From the reactor's `load_value_out` output. |
-| `fuel_in` | From the reactor's `fuel_out` output. |
-| `fuel_percentage_in` | From the reactor's `fuel_percentage_left` output. |
-| `condition_in` | From the reactor's `condition_out` output. |
+| Pin | Display name | Purpose |
+|---|---|---|
+| `power_in` | `connection.powerin` | Power supply (4.3). |
+| `temperature_in` | `connection.temperatureout` | From the reactor's `temperature_out` output. |
+| `meltdown_warning_in` | `connection.meltdownwarning` | From the reactor's `meltdown_warning` output. |
+| `power_value_in` | `connection.powervalueout` | From the reactor's `power_value_out` output. |
+| `load_value_in` | `connection.loadvalueout` | From the reactor's `load_value_out` output. |
+| `fuel_in` | `connection.availablefuelout` | From the reactor's `fuel_out` output. |
+| `condition_in` | `connection.conditionout` | From the reactor's `condition_out` output. |
+| `fuel_percentage_in` | `connection.fuelpercentageout` | From the reactor's `fuel_percentage_left` output. |
 
 Outputs toward the reactor:
 
-| Pin | Goes to |
-|---|---|
-| `shutdown` | The reactor's `shutdown` input. |
-| `set_fissionrate` | The reactor's `set_fissionrate` input. |
-| `set_turbineoutput` | The reactor's `set_turbineoutput` input. |
+| Pin | Display name | Goes to |
+|---|---|---|
+| `shutdown` | `connection.shutdown` | The reactor's `shutdown` input. |
+| `set_fissionrate` | `connection.setfissionrate` | The reactor's `set_fissionrate` input. |
+| `set_turbineoutput` | `connection.setturbineoutput` | The reactor's `set_turbineoutput` input. |
 
 The remaining outputs (state, alarms, measured values) are in section 13.
+
+The 7 signal inputs are in the same order as the vanilla reactor's matching outputs, and the 3 control outputs are in the same order as the reactor's matching inputs. Display names reuse the vanilla `connection.*` text keys, so the labels are 1:1 identical to the reactor's pins in every language, with no extra suffix.
 
 Input names end in `_in` because pin names must be unique on an item, and ARC has its own `temperature_out` output.
 
@@ -160,8 +162,17 @@ Endy's decision: the plugin reads the reactor directly, but **the terminal must 
     <GuiFrame relativesize="0.2,0.32" minsize="400,350" maxsize="480,420" anchor="Center" style="ConnectionPanel"/>
     <RequiredItem items="screwdriver" type="Equipped"/>
     <input name="power_in" displayname="connection.powerin"/>
-    <input name="temperature_in" displayname="arc.pin.temperature_in"/>
-    <!-- the other 6 reactor inputs, the 3 control outputs, and the outputs from section 13 -->
+    <input name="temperature_in" displayname="connection.temperatureout"/>
+    <input name="meltdown_warning_in" displayname="connection.meltdownwarning"/>
+    <input name="power_value_in" displayname="connection.powervalueout"/>
+    <input name="load_value_in" displayname="connection.loadvalueout"/>
+    <input name="fuel_in" displayname="connection.availablefuelout"/>
+    <input name="condition_in" displayname="connection.conditionout"/>
+    <input name="fuel_percentage_in" displayname="connection.fuelpercentageout"/>
+    <output name="shutdown" displayname="connection.shutdown"/>
+    <output name="set_fissionrate" displayname="connection.setfissionrate"/>
+    <output name="set_turbineoutput" displayname="connection.setturbineoutput"/>
+    <!-- the outputs from section 13 -->
   </ConnectionPanel>
   <!-- three status lamps (green, red, blue), driven by the C# plugin, see 14.2.1 -->
   <!-- Repairable: a 1:1 copy of vanilla reactor1, see 4.8 -->

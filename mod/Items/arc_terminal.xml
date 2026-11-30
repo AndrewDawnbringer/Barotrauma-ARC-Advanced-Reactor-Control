@@ -52,13 +52,13 @@
       <GuiFrame relativesize="0.2,0.32" minsize="400,350" maxsize="480,420" anchor="Center" style="ConnectionPanel" />
       <RequiredItem items="screwdriver" type="Equipped" />
       <input name="power_in" displayname="connection.powerin" />
-      <input name="temperature_in" displayname="connection.temperatureout" />
+      <input name="temperature_in" displayname="arc.pin.temperature_in" />
       <input name="meltdown_warning_in" displayname="connection.meltdownwarning" />
-      <input name="power_value_in" displayname="connection.powervalueout" />
-      <input name="load_value_in" displayname="connection.loadvalueout" />
+      <input name="power_value_in" displayname="arc.pin.power_value_in" />
+      <input name="load_value_in" displayname="arc.pin.load_value_in" />
       <input name="fuel_in" displayname="connection.availablefuelout" />
-      <input name="condition_in" displayname="connection.conditionout" />
-      <input name="fuel_percentage_in" displayname="connection.fuelpercentageout" />
+      <input name="condition_in" displayname="arc.pin.condition_in" />
+      <input name="fuel_percentage_in" displayname="arc.pin.fuel_percentage_in" />
       <output name="shutdown" displayname="connection.shutdown" />
       <output name="set_fissionrate" displayname="connection.setfissionrate" />
       <output name="set_turbineoutput" displayname="connection.setturbineoutput" />

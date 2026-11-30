@@ -2,4 +2,9 @@
 <infotexts language="English" nowhitespace="false" translatedname="English">
   <entityname.arc_terminal>ARC terminal</entityname.arc_terminal>
   <entitydescription.arc_terminal>Advanced Reactor Control terminal. Wire the reactor signal and control connections to use it.</entitydescription.arc_terminal>
+  <arc.pin.temperature_in>temperature_in</arc.pin.temperature_in>
+  <arc.pin.power_value_in>power_value_in</arc.pin.power_value_in>
+  <arc.pin.load_value_in>load_value_in</arc.pin.load_value_in>
+  <arc.pin.condition_in>condition_in</arc.pin.condition_in>
+  <arc.pin.fuel_percentage_in>fuel_percentage_in</arc.pin.fuel_percentage_in>
 </infotexts>

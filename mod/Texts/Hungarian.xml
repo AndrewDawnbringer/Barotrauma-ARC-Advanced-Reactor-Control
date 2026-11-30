@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<infotexts language="Hungarian" nowhitespace="false" translatedname="Magyar">
+  <entityname.arc_terminal>ARC terminál</entityname.arc_terminal>
+  <entitydescription.arc_terminal>Advanced Reactor Control terminál. A használatához kösd be a reaktor jel- és vezérlővezetékeit.</entitydescription.arc_terminal>
+  <arc.pin.temperature_in>Hőmérséklet (reaktortól)</arc.pin.temperature_in>
+  <arc.pin.meltdown_warning_in>Olvadásriasztás (reaktortól)</arc.pin.meltdown_warning_in>
+  <arc.pin.power_value_in>Teljesítmény (reaktortól)</arc.pin.power_value_in>
+  <arc.pin.load_value_in>Terhelés (reaktortól)</arc.pin.load_value_in>
+  <arc.pin.fuel_in>Üzemanyag (reaktortól)</arc.pin.fuel_in>
+  <arc.pin.fuel_percentage_in>Üzemanyag-százalék (reaktortól)</arc.pin.fuel_percentage_in>
+  <arc.pin.condition_in>Állapot (reaktortól)</arc.pin.condition_in>
+  <arc.pin.shutdown>Leállítás (reaktorhoz)</arc.pin.shutdown>
+  <arc.pin.set_fissionrate>Hasadási ráta beállítása (reaktorhoz)</arc.pin.set_fissionrate>
+  <arc.pin.set_turbineoutput>Turbina teljesítmény beállítása (reaktorhoz)</arc.pin.set_turbineoutput>
+</infotexts>

@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <contentpackage name="Advanced Reactor Control" modversion="0.0.0" corepackage="False" gameversion="1.15.33.2">
   <PluginInfo file="%ModDir%/PluginInfo.xml" />
+  <Item file="%ModDir%/Items/arc_terminal.xml" />
+  <Text file="%ModDir%/Texts/English.xml" />
+  <Text file="%ModDir%/Texts/Hungarian.xml" />
 </contentpackage>

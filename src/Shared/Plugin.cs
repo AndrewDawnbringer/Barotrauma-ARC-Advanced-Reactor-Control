@@ -10,6 +10,9 @@ public sealed class Plugin : IBarotraumaPlugin
 {
     public void Init()
     {
+        PluginServiceProvider.GetService<IItemComponentRegistrar>()
+            .RegisterItemComponent<ArcTerminal>();
+
         PluginServiceProvider.GetService<IDebugConsole>()
             .NewMessage("ARC plugin loaded.", Color.Lime);
     }

@@ -12,7 +12,7 @@
   <arc.status.nopower>Nincs áram.</arc.status.nopower>
   <arc.status.header>ARC {master} / {mode}. Reaktorok: {n}.</arc.status.header>
   <arc.status.reactor>Reaktor {n}: T={t} C  hasadás={f}%  turbina={u}%  üzemanyag={fuel}  kondíció={c}%</arc.status.reactor>
-  <arc.status.tripped>A védelmirögzítés aktív. 45 C alatt írd be: arc restart.</arc.status.tripped>
+  <arc.status.tripped>A védelmirögzítés aktív. 45 C alatt írd be: "restart".</arc.status.tripped>
   <arc.status.limit>Teljesítménykorlát: {kw} kW.</arc.status.limit>
   <arc.wiring.missing>Reaktor {n}: hiányzó vezetékek: {pins}</arc.wiring.missing>
   <arc.hp.warn>[FIGYELMEZTETÉS] A(z) {n}. reaktor hőmérséklete {t} C. A hasadás csökkentve.</arc.hp.warn>
@@ -22,7 +22,7 @@
   <arc.cond.degraded>[FIGYELMEZTETÉS] Az ARC terminál {x}%-on van. Az irányítás lassabb és pontatlanabb.</arc.cond.degraded>
   <arc.cond.reduced>[FIGYELMEZTETÉS] Az ARC terminál {x}%-on van. Csak biztonságos üresjárat, korlátozott teljesítmény.</arc.cond.reduced>
   <arc.cond.broken>[RIASZTÁS] Az ARC terminál tönkrement. A reaktorok hideg leállásban vannak. Javítsd csavarhúzóval.</arc.cond.broken>
-  <arc.cmd.help>Parancsok: help, status, on, off, auto, manual, fission, turbine, limit, hp, restart, autorestart, fuelwarn, cond, overload, battery, pin, lockdown, chat, radio, alarm, light, log.&#10;Egy parancshoz: "help &lt;parancs&gt;".</arc.cmd.help>
+  <arc.cmd.help>Parancsok: help, status, on, off, auto, manual, fission, turbine, limit, hp, restart, autorestart, fuelwarn, cond, overload, battery, pin, lockdown, chat, radio, alarm, light, log, table, tabletest.&#10;Egy parancshoz: "help &lt;parancs&gt;".</arc.cmd.help>
   <arc.cmd.unknown>Ismeretlen parancs. A listához írd be: "help".</arc.cmd.unknown>
   <arc.cmd.badinput>Ezt nem sikerült értelmezni. {hint}</arc.cmd.badinput>
   <arc.cmd.on>Az ARC be van kapcsolva.</arc.cmd.on>
@@ -65,7 +65,7 @@
   <arc.cmd.lockdown.off>A zár feloldva.</arc.cmd.lockdown.off>
   <arc.access.card>Ehhez a terminálhoz azonosítókártya kell.</arc.access.card>
   <arc.access.captain>Ezt csak a kapitány teheti meg.</arc.access.captain>
-  <arc.cmd.emergency>[RIASZTÁS] Vészleállítás a reaktor konzoljáról. 45 C alatt írd be: arc restart.</arc.cmd.emergency>
+  <arc.cmd.emergency>[RIASZTÁS] Vészleállítás a reaktor konzoljáról. 45 C alatt írd be: "restart".</arc.cmd.emergency>
   <arc.cmd.fuelwarn>Üzemanyag-figyelmeztetés küszöbe: {v}</arc.cmd.fuelwarn>
   <arc.cmd.cond>Reaktorkondíció-figyelmeztetés: {v}%</arc.cmd.cond>
   <arc.cmd.cond.off>A reaktorkondíció-figyelmeztetés ki van kapcsolva.</arc.cmd.cond.off>
@@ -108,7 +108,7 @@
   <arc.help.alarm>Riasztóhang be, ki, vagy teszt.</arc.help.alarm>
   <arc.help.light>Riasztófény be vagy ki.</arc.help.light>
   <arc.help.log>Az utolsó n esemény. Alap: 10, legfeljebb 50.</arc.help.log>
-  <arc.cmd.help.radio>Parancsok: arc help, arc status, arc on, arc off, arc auto, arc manual, arc fission, arc turbine, arc limit, arc hp, arc restart, arc autorestart,&#10;arc fuelwarn, arc cond, arc overload, arc battery, arc pin, arc lockdown, arc chat, arc radio, arc alarm, arc light, arc log.&#10;Egy parancshoz: "arc help &lt;parancs&gt;".</arc.cmd.help.radio>
+  <arc.cmd.help.radio>Parancsok: arc help, arc status, arc on, arc off, arc auto, arc manual, arc fission, arc turbine, arc limit, arc hp, arc restart, arc autorestart,&#10;arc fuelwarn, arc cond, arc overload, arc battery, arc pin, arc lockdown, arc chat, arc radio, arc alarm, arc light, arc log, arc table, arc tabletest.&#10;Egy parancshoz: "arc help &lt;parancs&gt;".</arc.cmd.help.radio>
   <arc.cmd.unknown.radio>Ismeretlen parancs. A listához írd be: "arc help".</arc.cmd.unknown.radio>
   <arc.help.fmt.usage>Használat: {u}</arc.help.fmt.usage>
   <arc.help.fmt.example>Példa: {e}</arc.help.fmt.example>
@@ -203,6 +203,52 @@
   <arc.help.log.usage>{p}log [n]</arc.help.log.usage>
   <arc.help.log.example>{p}log 20</arc.help.log.example>
   <arc.help.log.values>Opcionális darabszám, 1-től 50-ig. Alapértelmezés: 10.</arc.help.log.values>
+  <arc.status.title>ARC ÁLLAPOT</arc.status.title>
+  <arc.help.title>ARC SÚGÓ</arc.help.title>
+  <arc.tabletest.title>ARC TÁBLA TESZT</arc.tabletest.title>
+  <arc.tabletest.note>Rögzített igazítási minta. A terminál a játék saját rögzített szélességű betűjét használja (UseMonospaceFont). Minden sor elejére a Terminal maga kiírja: "ARC&gt; ".</arc.tabletest.note>
+  <arc.lbl.control>Vezérlés</arc.lbl.control>
+  <arc.lbl.reactor>Reaktor</arc.lbl.reactor>
+  <arc.lbl.reactors>Reaktorok</arc.lbl.reactors>
+  <arc.lbl.rods>Rudak</arc.lbl.rods>
+  <arc.lbl.terminal>Terminál</arc.lbl.terminal>
+  <arc.lbl.batteries>Akkumulátorok</arc.lbl.batteries>
+  <arc.lbl.field>Mező</arc.lbl.field>
+  <arc.lbl.value>Érték</arc.lbl.value>
+  <arc.lbl.master>Főkapcsoló</arc.lbl.master>
+  <arc.lbl.mode>Üzemmód</arc.lbl.mode>
+  <arc.lbl.hp>Hővédelem</arc.lbl.hp>
+  <arc.lbl.autorestart>Automatikus újraindítás</arc.lbl.autorestart>
+  <arc.lbl.power>Áram</arc.lbl.power>
+  <arc.lbl.lock>Védelmi rögzítés</arc.lbl.lock>
+  <arc.lbl.limit>Teljesítménykorlát</arc.lbl.limit>
+  <arc.lbl.temperature>Hőmérséklet</arc.lbl.temperature>
+  <arc.lbl.fission>Hasadás</arc.lbl.fission>
+  <arc.lbl.turbine>Turbina</arc.lbl.turbine>
+  <arc.lbl.fuel>Üzemanyag</arc.lbl.fuel>
+  <arc.lbl.condition>Kondíció</arc.lbl.condition>
+  <arc.lbl.connection>Kapcsolat</arc.lbl.connection>
+  <arc.lbl.wiring>Hiányzó vezetékek</arc.lbl.wiring>
+  <arc.lbl.battery>Kezelés</arc.lbl.battery>
+  <arc.lbl.prio>Elsőbbség</arc.lbl.prio>
+  <arc.lbl.charge>Töltés</arc.lbl.charge>
+  <arc.lbl.reserve>Tartalék</arc.lbl.reserve>
+  <arc.lbl.samegrid>ugyanazon a hálózaton</arc.lbl.samegrid>
+  <arc.lbl.othergrid>külön hálózaton</arc.lbl.othergrid>
+  <arc.lbl.unit.c>C</arc.lbl.unit.c>
+  <arc.lbl.rod>Rúd {r}</arc.lbl.rod>
+  <arc.fuel.rod.ok>OK, kondíció {x}%</arc.fuel.rod.ok>
+  <arc.fuel.rod.low>ALACSONY, kondíció {x}%</arc.fuel.rod.low>
+  <arc.fuel.rod.empty>üres</arc.fuel.rod.empty>
+  <arc.help.table.desc>Ugyanazt az állapotot ASCII táblázatban írja ki, hogy meg lehessen ítélni a rögzített szélességű betűt.</arc.help.table.desc>
+  <arc.help.table.usage>{p}table</arc.help.table.usage>
+  <arc.help.table.example>{p}table</arc.help.table.example>
+  <arc.help.table.values>Nincs paraméter. Az alapértelmezett nézet továbbra is a status.</arc.help.table.values>
+  <arc.help.tabletest.desc>Egy rögzített ASCII igazítási mintát ír ki, majd az állapotot táblázatban.</arc.help.tabletest.desc>
+  <arc.help.tabletest.usage>{p}tabletest</arc.help.tabletest.usage>
+  <arc.help.tabletest.example>{p}tabletest</arc.help.tabletest.example>
+  <arc.help.tabletest.values>Nincs paraméter.</arc.help.tabletest.values>
 </infotexts>
+
 
 

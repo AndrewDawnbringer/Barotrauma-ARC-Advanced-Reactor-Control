@@ -43,6 +43,11 @@ copy UserBuildData.props.example UserBuildData.props
 
 Line endings are left unchanged on purpose (`.gitattributes`: `* -text`, `core.autocrlf=false`).
 
+
+## Commands
+
+On the terminal, type unprefixed commands (`help`, `status`, `on`, `table`, `tabletest`). On the radio, the `arc` prefix is required (`arc status`). `status` is the default layout; `table` / `tabletest` print ASCII tables so the monospaced font can be judged. See SPEC section 6 for the full list.
+
 ## Why is this repository public?
 
 A public repository is not required for this mod. Because it ships a compiled plugin DLL, the full source is published so that nothing is obfuscated and the code is fully transparent. That way it is clear that no harmful code is or will be included.

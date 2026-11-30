@@ -4,6 +4,7 @@ using System.Reflection;
 using Barotrauma;
 using Barotrauma.Plugins;
 using Barotrauma.Items.Components;
+using HarmonyLib;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 
@@ -69,9 +70,14 @@ public partial class ArcTerminal : Powered
     {
         base.OnItemLoaded();
         _terminal = FindTerminalComponent(Item);
-        if (_terminal != null && string.IsNullOrEmpty(GetTerminalWelcome(_terminal)))
+        SuppressInGameComponentEditing(Item);
+        if (_terminal != null)
         {
-            SetTerminalWelcome(_terminal, "arc.welcome");
+            ForceMonospace(_terminal);
+            if (string.IsNullOrEmpty(GetTerminalWelcome(_terminal)))
+            {
+                SetTerminalWelcome(_terminal, "arc.welcome");
+            }
         }
         EnsureWelcome();
     }
@@ -241,24 +247,35 @@ public partial class ArcTerminal : Powered
             return;
         }
 
+        ForceMonospace(_terminal);
+        string welcome = OneLine(T("arc.welcome"));
         IList? history = GetMessageHistory(_terminal);
-        if (history != null)
+        bool inHistory = HistoryHasWelcome(history);
+        bool onScreen = WelcomeVisibleOnDisplay(_terminal, welcome);
+
+        if (inHistory)
         {
-            foreach (object? message in history)
-            {
-                if (message != null && IsWelcomeMessage(message))
-                {
-                    _welcomeEnsured = true;
-                    _historySeen = history.Count;
-                    return;
-                }
-            }
+            // Test Mode can already have drawn a second, non-history copy.
+            DedupeWelcomeDisplay(_terminal, welcome);
+            _historySeen = history?.Count ?? _historySeen;
+            _welcomeEnsured = true;
+            return;
         }
 
-        // In TestGameMode the vanilla Terminal shows the welcome once without
-        // adding it to history, then clears DisplayedWelcomeMessage, so a later
-        // open has a blank screen. Always add it to history as a welcome line.
-        string welcome = T("arc.welcome");
+        if (onScreen)
+        {
+            // Vanilla TestGameMode called ShowOnDisplay(addToHistory: false),
+            // so the line is on the display but not in history. Record it
+            // without drawing a second copy.
+            AddWelcomeToHistoryOnly(_terminal, welcome);
+            DedupeWelcomeDisplay(_terminal, welcome);
+            history = GetMessageHistory(_terminal);
+            _historySeen = history?.Count ?? _historySeen;
+            _welcomeEnsured = true;
+            DebugLog("Welcome already on display; recorded in history only.");
+            return;
+        }
+
         MethodInfo? show = _terminal.GetType().GetMethod(
             "ShowOnDisplay",
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
@@ -272,15 +289,201 @@ public partial class ArcTerminal : Powered
             _terminal.GetType().GetProperty("ShowMessage")?.SetValue(_terminal, welcome);
         }
 
+        DedupeWelcomeDisplay(_terminal, welcome);
         history = GetMessageHistory(_terminal);
         _historySeen = history?.Count ?? _historySeen;
         _welcomeEnsured = true;
         DebugLog("Welcome written to terminal history (" + (_historySeen) + " lines). HasPower=" + HasPower + ".");
     }
 
+    private static string OneLine(string text)
+    {
+        return text.Replace("\r\n", " ", StringComparison.Ordinal)
+            .Replace('\n', ' ')
+            .Replace('\r', ' ')
+            .Trim();
+    }
+
+    private static bool HistoryHasWelcome(IList? history)
+    {
+        if (history == null)
+        {
+            return false;
+        }
+
+        foreach (object? message in history)
+        {
+            if (message != null && IsWelcomeMessage(message))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool WelcomeVisibleOnDisplay(ItemComponent terminal, string welcome)
+    {
+#if CLIENT
+        return CountWelcomeGui(terminal, welcome) > 0;
+#else
+        return false;
+#endif
+    }
+
+#if CLIENT
+    private static int CountWelcomeGui(ItemComponent terminal, string welcome)
+    {
+        int count = 0;
+        string prefix = terminal.GetType().GetProperty("LineStartSymbol")?.GetValue(terminal) as string ?? "";
+        object? historyBox = AccessTools.Field(terminal.GetType(), "historyBox")?.GetValue(terminal);
+        object? content = historyBox?.GetType().GetProperty("Content")?.GetValue(historyBox);
+        if (content is not GUIComponent box)
+        {
+            return 0;
+        }
+
+        foreach (GUIComponent child in box.Children)
+        {
+            string displayed = child is GUITextBlock block ? (block.Text?.ToString() ?? "") : "";
+            if (IsWelcomeText(displayed, welcome, prefix))
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+#endif
+
+    private static bool IsWelcomeText(string displayed, string welcome, string prefix)
+    {
+        string text = displayed.Trim();
+        if (text.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            text = text[prefix.Length..].Trim();
+        }
+
+        return text.Equals(welcome, StringComparison.Ordinal);
+    }
+
+    private static void DedupeWelcomeDisplay(ItemComponent terminal, string welcome)
+    {
+#if CLIENT
+        string prefix = terminal.GetType().GetProperty("LineStartSymbol")?.GetValue(terminal) as string ?? "";
+        object? historyBox = AccessTools.Field(terminal.GetType(), "historyBox")?.GetValue(terminal);
+        object? content = historyBox?.GetType().GetProperty("Content")?.GetValue(historyBox);
+        if (content is GUIComponent box)
+        {
+            var extras = new List<GUIComponent>();
+            int seen = 0;
+            foreach (GUIComponent child in box.Children)
+            {
+                string displayed = child is GUITextBlock block ? (block.Text?.ToString() ?? "") : "";
+                if (IsWelcomeText(displayed, welcome, prefix))
+                {
+                    seen++;
+                    if (seen > 1)
+                    {
+                        extras.Add(child);
+                    }
+                }
+            }
+
+            foreach (GUIComponent extra in extras)
+            {
+                box.RemoveChild(extra);
+            }
+        }
+#endif
+
+        IList? history = GetMessageHistory(terminal);
+        if (history == null)
+        {
+            return;
+        }
+
+        int kept = 0;
+        for (int i = 0; i < history.Count; )
+        {
+            object? message = history[i];
+            if (message != null && IsWelcomeMessage(message))
+            {
+                kept++;
+                if (kept > 1)
+                {
+                    history.RemoveAt(i);
+                    continue;
+                }
+            }
+
+            i++;
+        }
+    }
+
+    private static void AddWelcomeToHistoryOnly(ItemComponent terminal, string welcome)
+    {
+        IList? history = GetMessageHistory(terminal);
+        if (history == null)
+        {
+            return;
+        }
+
+        System.Type? msgType = AccessTools.TypeByName("Barotrauma.Items.Components.TerminalMessage")
+            ?? terminal.GetType().GetNestedType("TerminalMessage", BindingFlags.Public | BindingFlags.NonPublic);
+        // TerminalMessage is a top-level readonly struct in the same namespace.
+        if (msgType == null)
+        {
+            foreach (System.Type type in terminal.GetType().Assembly.GetTypes())
+            {
+                if (type.Name == "TerminalMessage")
+                {
+                    msgType = type;
+                    break;
+                }
+            }
+        }
+
+        if (msgType == null)
+        {
+            return;
+        }
+
+        object color = terminal.GetType().GetProperty("TextColor")?.GetValue(terminal) ?? Color.LimeGreen;
+        object message = Activator.CreateInstance(msgType, welcome, color, true)!;
+        history.Add(message);
+    }
+
+    internal static void SuppressInGameComponentEditing(Item item)
+    {
+        foreach (ItemComponent component in item.Components)
+        {
+            string name = component.GetType().Name;
+            if (name is "LightComponent" or "Terminal")
+            {
+                component.AllowInGameEditing = false;
+            }
+        }
+
+        AccessTools.Field(typeof(Item), "hasInGameEditableProperties")?.SetValue(item, null);
+    }
+
+    private static void ForceMonospace(ItemComponent terminal)
+    {
+        try
+        {
+            PropertyInfo? prop = terminal.GetType().GetProperty("UseMonospaceFont");
+            prop?.SetValue(terminal, true);
+        }
+        catch
+        {
+            // Cosmetic only.
+        }
+    }
+
     internal void WriteLine(string text)
     {
-        if (string.IsNullOrEmpty(text))
+        if (text == null)
         {
             return;
         }
@@ -341,6 +544,8 @@ public partial class ArcTerminal : Powered
             string line = raw.TrimEnd();
             if (line.Length == 0)
             {
+                // Keep group separators (a blank line) in formatted status / help.
+                yield return "";
                 continue;
             }
 

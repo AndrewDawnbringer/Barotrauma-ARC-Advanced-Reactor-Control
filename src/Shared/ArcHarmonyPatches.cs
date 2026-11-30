@@ -266,6 +266,10 @@ internal static class ArcPatchReactorUpdateUI
         SetEnabled(reactor.AutoTempSwitch, !locked);
         SetEnabled(BoostUpField?.GetValue(reactor) as GUIComponent, !locked);
         SetEnabled(BoostDownField?.GetValue(reactor) as GUIComponent, !locked);
+        if (locked)
+        {
+            LogLockVisuals(reactor);
+        }
         // 8.3: the power button remains the emergency shutdown.
         if (locked)
         {
@@ -275,14 +279,63 @@ internal static class ArcPatchReactorUpdateUI
         UpdateLabel(reactor, locked);
     }
 
+    private static readonly Dictionary<int, Color> OriginalColors = new();
+
     private static void SetEnabled(GUIComponent? component, bool enabled)
     {
-        if (component != null)
+        if (component == null)
         {
-            component.Enabled = enabled;
+            return;
+        }
+
+        component.Enabled = enabled;
+        component.CanBeFocused = enabled;
+        ApplyLockedTint(component, enabled);
+        foreach (GUIComponent child in component.GetAllChildren())
+        {
+            child.Enabled = enabled;
+            child.CanBeFocused = enabled;
+            ApplyLockedTint(child, enabled);
         }
     }
 
+    private static void ApplyLockedTint(GUIComponent component, bool enabled)
+    {
+        int id = component.GetHashCode();
+        if (enabled)
+        {
+            if (OriginalColors.TryGetValue(id, out Color original))
+            {
+                component.Color = original;
+            }
+        }
+        else
+        {
+            if (!OriginalColors.ContainsKey(id))
+            {
+                OriginalColors[id] = component.Color;
+            }
+
+            component.Color = Color.Lerp(OriginalColors[id], Color.Black, 0.45f);
+        }
+    }
+
+
+    private static bool _loggedVisuals;
+
+    private static void LogLockVisuals(Reactor reactor)
+    {
+        if (_loggedVisuals)
+        {
+            return;
+        }
+
+        _loggedVisuals = true;
+        string fission = reactor.FissionRateScrollBar == null ? "null" : reactor.FissionRateScrollBar.Enabled.ToString();
+        string turbine = reactor.TurbineOutputScrollBar == null ? "null" : reactor.TurbineOutputScrollBar.Enabled.ToString();
+        string autoTemp = reactor.AutoTempSwitch == null ? "null" : reactor.AutoTempSwitch.Enabled.ToString();
+        ArcTerminal.DebugLog("Console visuals applied: fission.Enabled=" + fission + " turbine.Enabled=" + turbine + " autotemp.Enabled=" + autoTemp + ".");
+    }
     private static void TryShowAutoLever(Reactor reactor)
     {
         GUIButton? lever = reactor.AutoTempSwitch;
@@ -345,6 +398,49 @@ internal static class ArcPatchReactorUpdateHUD
         ArcPatchReactorUpdateUI.ApplyConsoleVisuals(__instance);
     }
 }
+/// <summary>
+/// Reactor.Update re-enables the heat-pulse buttons every tick
+/// (Enabled = AllowTemperatureBoost). Re-apply the lock afterwards.
+/// AutoTemp's setter also calls UpdateUIElementStates every assignment;
+/// the existing postfix covers that, and control now skips a redundant set.
+/// </summary>
+[HarmonyPatch(typeof(Reactor), nameof(Reactor.Update))]
+internal static class ArcPatchReactorUpdate
+{
+    private static void Postfix(Reactor __instance)
+    {
+        if (__instance.GuiFrame != null)
+        {
+            ArcPatchReactorUpdateUI.ApplyConsoleVisuals(__instance);
+        }
+    }
+}
+
+/// <summary>
+/// LightColor is [InGameEditable], so selecting the terminal opens a color
+/// RGBA editor whenever AllowInGameEditing is still true, or when Test Mode
+/// builds the editor HUD with inGame=false (which ignores that flag).
+/// Force in-game rules for ARC terminals and keep lights/terminal uneditable.
+/// The sub editor itself (not Test Mode) is left alone so the item can be placed.
+/// </summary>
+[HarmonyPatch(typeof(Item), nameof(Item.CreateEditingHUD))]
+internal static class ArcPatchItemCreateEditingHUD
+{
+    private static void Prefix(Item __instance, ref bool inGame)
+    {
+        if (ArcHarmony.FindArc(__instance) == null)
+        {
+            return;
+        }
+
+        ArcTerminal.SuppressInGameComponentEditing(__instance);
+        if (GameMain.GameSession?.GameMode?.GetType().Name == "TestGameMode")
+        {
+            inGame = true;
+        }
+    }
+}
+
 /// <summary>
 /// SPEC 4.3 / 4.8.2 / 14.1: dark display when unpowered; broken message when
 /// broken and powered; flicker in degraded operation; hide input when dark.

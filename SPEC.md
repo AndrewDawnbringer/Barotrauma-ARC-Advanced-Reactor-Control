@@ -263,7 +263,7 @@ By default, anyone who can reach the terminal may use it (under the game's own `
 3) Case does not matter, and extra spaces are ignored. The `%` sign is optional, and both a comma and a decimal point are accepted.
 4) Setter commands with no parameter print the current value.
 5) On bad input, the reply says what is wrong and what to type.
-6) A line is at most 200 characters (the game's chat-message limit). Long replies are split across several lines.
+6) A line is at most 200 characters (the game's chat-message limit). Long replies are split across several lines. Multi-line replies (`status`, `help`, `log`) use a header, a separator, one value per line with aligned labels, and a blank line between groups. The Terminal runs `RichString.Rich` on every line, so `‖color:#RRGGBB‖…‖color:end‖` markup is used for tones. The item has `UseMonospaceFont` on, which selects `GUIStyle.MonospacedFont`.
 7) Rate limit: at most 5 commands per second per terminal.
 8) Command words are English and are not translated. Replies appear in the player's own language (14.4).
 9) A command may come from the terminal or from the radio (6.3). A radio command is subject to the same PIN, ID card, lockdown, and failure counter.
@@ -276,7 +276,9 @@ The table shows the terminal form. On the radio, put `arc` in front of each comm
 | Command | Effect | Default |
 |---|---|---|
 | `help [command]` | A short list, or a detailed description of one command. | |
-| `status` | Full state: master switch, mode, protections, docking, and per reactor temperature, fission, turbine, output, load, rods, condition, missing wires, and batteries. | |
+| `status` | Full state, one value per line, grouped (control, reactor, rods, batteries, terminal), with a header and separator. Warnings are yellow, errors red, and OK values green when the Terminal rich-text markup is used. | |
+| `table` | The same status as an ASCII table (`+---+` borders). The terminal already uses the vanilla monospaced font (`UseMonospaceFont`). | |
+| `tabletest` | A fixed ASCII alignment sample, then the status table, so the font can be judged. | |
 | `on` / `off` | Master switch. When off, ARC does nothing (including protections, warnings, battery management, and docking), and the reactor console unlocks. | off |
 | `auto` / `manual` | Operating mode. | auto |
 | `fission <0-100>` | Manual mode: fission-rate setpoint. Error in automatic mode. | |

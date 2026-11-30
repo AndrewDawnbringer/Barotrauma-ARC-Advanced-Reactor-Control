@@ -448,7 +448,12 @@ public partial class ArcTerminal
         reactor.TargetFissionRate = fission;
         reactor.TargetTurbineOutput = turbine;
         reactor.PowerOn = powerOn;
-        reactor.AutoTemp = false;
+        // Only assign when needed: the AutoTemp setter always calls
+        // UpdateUIElementStates, which would re-enable the sliders.
+        if (reactor.AutoTemp)
+        {
+            reactor.AutoTemp = false;
+        }
         UnsentChangesField?.SetValue(reactor, true);
     }
 
@@ -572,9 +577,16 @@ public partial class ArcTerminal
             case "status":
                 WriteStatus();
                 break;
+            case "table":
+                WriteStatusTable();
+                break;
+            case "tabletest":
+                WriteTableTest();
+                break;
             case "on":
                 _masterOn = true;
                 WriteLine(T("arc.cmd.on"));
+                ReportRodsAfterOn();
                 break;
             case "off":
                 _masterOn = false;
@@ -649,7 +661,7 @@ public partial class ArcTerminal
 
     private static readonly string[] HelpCommands =
     {
-        "help", "status", "on", "off", "auto", "manual", "fission", "turbine",
+        "help", "status", "table", "tabletest", "on", "off", "auto", "manual", "fission", "turbine",
         "limit", "hp", "restart", "autorestart", "fuelwarn", "cond", "overload",
         "battery", "pin", "lockdown", "chat", "radio", "alarm", "light", "log",
     };
@@ -658,6 +670,8 @@ public partial class ArcTerminal
     {
         if (string.IsNullOrEmpty(name))
         {
+            WriteLine(ArcStatusFormat.Header(T("arc.help.title")));
+            WriteLine(ArcStatusFormat.Separator());
             WriteLine(T(fromRadio ? "arc.cmd.help.radio" : "arc.cmd.help"));
             return;
         }
@@ -779,71 +793,6 @@ public partial class ArcTerminal
         _warnedBroken = false;
         WriteLine(T("arc.cmd.restart.ok"));
     }
-
-    private void WriteStatus()
-    {
-        var report = GetWiringReport();
-        var wired = new List<Reactor>();
-        var sb = new StringBuilder();
-        sb.AppendLine(T("arc.status.header",
-            ("master", _masterOn ? "on" : "off"),
-            ("mode", _autoMode ? "auto" : "manual"),
-            ("n", report.Count(r => r.Missing.Count == 0).ToString(CultureInfo.InvariantCulture))));
-        if (!HasPower)
-        {
-            sb.AppendLine(T("arc.status.nopower"));
-        }
-        if (_protectionLock)
-        {
-            sb.AppendLine(T("arc.status.tripped"));
-        }
-        if (_outputLimitKw is float kw)
-        {
-            sb.AppendLine(T("arc.status.limit", ("kw", kw.ToString("0.##", CultureInfo.InvariantCulture))));
-        }
-
-        int n = 0;
-        bool anyWired = false;
-        foreach (var (reactor, missing) in report)
-        {
-            n++;
-            if (missing.Count > 0)
-            {
-                sb.AppendLine(T("arc.wiring.missing",
-                    ("n", n.ToString(CultureInfo.InvariantCulture)),
-                    ("pins", string.Join(", ", missing))));
-                continue;
-            }
-            anyWired = true;
-            wired.Add(reactor);
-            sb.AppendLine(T("arc.status.reactor",
-                ("n", n.ToString(CultureInfo.InvariantCulture)),
-                ("t", reactor.Temperature.ToString("0", CultureInfo.InvariantCulture)),
-                ("f", reactor.FissionRate.ToString("0", CultureInfo.InvariantCulture)),
-                ("u", reactor.TurbineOutput.ToString("0", CultureInfo.InvariantCulture)),
-                ("fuel", reactor.AvailableFuel.ToString("0", CultureInfo.InvariantCulture)),
-                ("c", reactor.Item.ConditionPercentage.ToString("0", CultureInfo.InvariantCulture))));
-        }
-        if (!anyWired)
-        {
-            sb.AppendLine(T("arc.status.noreactor"));
-        }
-        sb.AppendLine(T("arc.status.terminal",
-            ("x", Item.ConditionPercentage.ToString("0", CultureInfo.InvariantCulture))));
-        sb.AppendLine(T("arc.status.battery",
-            ("on", _batteryOn ? "on" : "off"),
-            ("prio", _batteryPrio ? "on" : "off"),
-            ("charge", _batteryChargeMode == 1 ? "on" : (_batteryChargeMode == 2 ? "off" : "auto")),
-            ("reserve", _batteryReserve.ToString("0", CultureInfo.InvariantCulture))));
-        foreach (var (battery, onGrid) in GetBatteries(wired.Count > 0 ? wired : null))
-        {
-            sb.AppendLine(T(onGrid ? "arc.status.batteryitem" : "arc.status.batteryother",
-                ("name", battery.Item.Name ?? battery.Item.Prefab.Identifier.ToString()),
-                ("x", battery.ChargePercentage.ToString("0", CultureInfo.InvariantCulture))));
-        }
-        WriteLine(sb.ToString().TrimEnd());
-    }
-
 
     private void SetThreshold(string? arg, ref float value, float min, float max, string key, string suffix)
     {

@@ -12,7 +12,7 @@
   <arc.status.nopower>No power.</arc.status.nopower>
   <arc.status.header>ARC {master} / {mode}. Reactors: {n}.</arc.status.header>
   <arc.status.reactor>Reactor {n}: T={t} C  fission={f}%  turbine={u}%  fuel={fuel}  condition={c}%</arc.status.reactor>
-  <arc.status.tripped>Protection lock is active. Type arc restart when temperature is below 45 C.</arc.status.tripped>
+  <arc.status.tripped>Protection lock is active. Type "restart" when temperature is below 45 C.</arc.status.tripped>
   <arc.status.limit>Output limit: {kw} kW.</arc.status.limit>
   <arc.wiring.missing>Reactor {n}: missing wiring: {pins}</arc.wiring.missing>
   <arc.hp.warn>[WARNING] Reactor {n} temperature {t} C. Reducing fission.</arc.hp.warn>
@@ -22,7 +22,7 @@
   <arc.cond.degraded>[WARNING] ARC terminal at {x}%. Control is slower and less precise.</arc.cond.degraded>
   <arc.cond.reduced>[WARNING] ARC terminal at {x}%. Safe idle only, limited output.</arc.cond.reduced>
   <arc.cond.broken>[ALERT] ARC terminal broken. Reactors in cold shutdown. Repair with a screwdriver.</arc.cond.broken>
-  <arc.cmd.help>Commands: help, status, on, off, auto, manual, fission, turbine, limit, hp, restart, autorestart, fuelwarn, cond, overload, battery, pin, lockdown, chat, radio, alarm, light, log.&#10;Type "help &lt;command&gt;" for one command.</arc.cmd.help>
+  <arc.cmd.help>Commands: help, status, on, off, auto, manual, fission, turbine, limit, hp, restart, autorestart, fuelwarn, cond, overload, battery, pin, lockdown, chat, radio, alarm, light, log, table, tabletest.&#10;Type "help &lt;command&gt;" for one command.</arc.cmd.help>
   <arc.cmd.unknown>Unknown command. Type "help" for the list.</arc.cmd.unknown>
   <arc.cmd.badinput>Could not read that. {hint}</arc.cmd.badinput>
   <arc.cmd.on>ARC is on.</arc.cmd.on>
@@ -65,7 +65,7 @@
   <arc.cmd.lockdown.off>Lockdown cleared.</arc.cmd.lockdown.off>
   <arc.access.card>An ID card is required to use this terminal.</arc.access.card>
   <arc.access.captain>Only the captain can do that.</arc.access.captain>
-  <arc.cmd.emergency>[ALERT] Emergency shutdown at the reactor console. Type arc restart when temperature is below 45 C.</arc.cmd.emergency>
+  <arc.cmd.emergency>[ALERT] Emergency shutdown at the reactor console. Type "restart" when temperature is below 45 C.</arc.cmd.emergency>
   <arc.cmd.fuelwarn>Fuel warning threshold: {v}</arc.cmd.fuelwarn>
   <arc.cmd.cond>Reactor condition warning: {v}%</arc.cmd.cond>
   <arc.cmd.cond.off>Reactor condition warning is off.</arc.cmd.cond.off>
@@ -109,7 +109,7 @@
   <arc.help.light>Alarm light on or off.</arc.help.light>
   <arc.help.log>The last n events. Default 10, at most 50.</arc.help.log>
 
-  <arc.cmd.help.radio>Commands: arc help, arc status, arc on, arc off, arc auto, arc manual, arc fission, arc turbine, arc limit, arc hp, arc restart, arc autorestart,&#10;arc fuelwarn, arc cond, arc overload, arc battery, arc pin, arc lockdown, arc chat, arc radio, arc alarm, arc light, arc log.&#10;Type "arc help &lt;command&gt;" for one command.</arc.cmd.help.radio>
+  <arc.cmd.help.radio>Commands: arc help, arc status, arc on, arc off, arc auto, arc manual, arc fission, arc turbine, arc limit, arc hp, arc restart, arc autorestart,&#10;arc fuelwarn, arc cond, arc overload, arc battery, arc pin, arc lockdown, arc chat, arc radio, arc alarm, arc light, arc log, arc table, arc tabletest.&#10;Type "arc help &lt;command&gt;" for one command.</arc.cmd.help.radio>
   <arc.cmd.unknown.radio>Unknown command. Type "arc help" for the list.</arc.cmd.unknown.radio>
   <arc.help.fmt.usage>Usage: {u}</arc.help.fmt.usage>
   <arc.help.fmt.example>Example: {e}</arc.help.fmt.example>
@@ -204,6 +204,52 @@
   <arc.help.log.usage>{p}log [n]</arc.help.log.usage>
   <arc.help.log.example>{p}log 20</arc.help.log.example>
   <arc.help.log.values>An optional count from 1 to 50. Default: 10.</arc.help.log.values>
+  <arc.status.title>ARC STATUS</arc.status.title>
+  <arc.help.title>ARC HELP</arc.help.title>
+  <arc.tabletest.title>ARC TABLE TEST</arc.tabletest.title>
+  <arc.tabletest.note>Fixed alignment sample. The terminal font is the vanilla monospaced font (UseMonospaceFont). Every line is also prefixed with "ARC&gt; " by the Terminal itself.</arc.tabletest.note>
+  <arc.lbl.control>Control</arc.lbl.control>
+  <arc.lbl.reactor>Reactor</arc.lbl.reactor>
+  <arc.lbl.reactors>Reactors</arc.lbl.reactors>
+  <arc.lbl.rods>Rods</arc.lbl.rods>
+  <arc.lbl.terminal>Terminal</arc.lbl.terminal>
+  <arc.lbl.batteries>Batteries</arc.lbl.batteries>
+  <arc.lbl.field>Field</arc.lbl.field>
+  <arc.lbl.value>Value</arc.lbl.value>
+  <arc.lbl.master>Master switch</arc.lbl.master>
+  <arc.lbl.mode>Mode</arc.lbl.mode>
+  <arc.lbl.hp>Heat protection</arc.lbl.hp>
+  <arc.lbl.autorestart>Auto restart</arc.lbl.autorestart>
+  <arc.lbl.power>Power</arc.lbl.power>
+  <arc.lbl.lock>Protection lock</arc.lbl.lock>
+  <arc.lbl.limit>Output limit</arc.lbl.limit>
+  <arc.lbl.temperature>Temperature</arc.lbl.temperature>
+  <arc.lbl.fission>Fission</arc.lbl.fission>
+  <arc.lbl.turbine>Turbine</arc.lbl.turbine>
+  <arc.lbl.fuel>Fuel</arc.lbl.fuel>
+  <arc.lbl.condition>Condition</arc.lbl.condition>
+  <arc.lbl.connection>Connection</arc.lbl.connection>
+  <arc.lbl.wiring>Missing wires</arc.lbl.wiring>
+  <arc.lbl.battery>Management</arc.lbl.battery>
+  <arc.lbl.prio>Priority</arc.lbl.prio>
+  <arc.lbl.charge>Charge</arc.lbl.charge>
+  <arc.lbl.reserve>Reserve</arc.lbl.reserve>
+  <arc.lbl.samegrid>same grid</arc.lbl.samegrid>
+  <arc.lbl.othergrid>separate grid</arc.lbl.othergrid>
+  <arc.lbl.unit.c>C</arc.lbl.unit.c>
+  <arc.lbl.rod>Rod {r}</arc.lbl.rod>
+  <arc.fuel.rod.ok>OK, condition {x}%</arc.fuel.rod.ok>
+  <arc.fuel.rod.low>LOW, condition {x}%</arc.fuel.rod.low>
+  <arc.fuel.rod.empty>empty</arc.fuel.rod.empty>
+  <arc.help.table.desc>Prints the same status as an ASCII table so you can judge the monospaced font.</arc.help.table.desc>
+  <arc.help.table.usage>{p}table</arc.help.table.usage>
+  <arc.help.table.example>{p}table</arc.help.table.example>
+  <arc.help.table.values>No parameters. status remains the default layout.</arc.help.table.values>
+  <arc.help.tabletest.desc>Prints a fixed ASCII alignment sample, then the status as a table.</arc.help.tabletest.desc>
+  <arc.help.tabletest.usage>{p}tabletest</arc.help.tabletest.usage>
+  <arc.help.tabletest.example>{p}tabletest</arc.help.tabletest.example>
+  <arc.help.tabletest.values>No parameters.</arc.help.tabletest.values>
 </infotexts>
+
 
 

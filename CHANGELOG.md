@@ -5,6 +5,16 @@ Entry format:
 Version: X.Y.Z
 – change
 
+Version: 0.0.3
+
+– `status` is no longer a dense blob: it uses a header, a separator, one labelled value per line, and a blank line between the control, reactor, rod, battery, and terminal groups. The same layout is used for `help`.
+– The Terminal already runs RichString.Rich on every line, so warnings are yellow, errors red, and OK values green (`‖color:#RRGGBB‖…‖color:end‖`). This was verified in the game source (f3a7e78); in-game colour should be confirmed visually.
+– New commands `table` and `tabletest` (`arc table` / `arc tabletest` on the radio). `table` prints the same status as an ASCII table; `tabletest` also prints a fixed alignment sample. The terminal already has UseMonospaceFont, which selects the vanilla monospaced font. The Terminal still prefixes every history line with `ARC> `.
+– After `on`, rods that were read are reported as well as empty ones (`Rod 1: OK, condition X%` / `Rúd 1: OK, kondíció X%`).
+– The LightComponent color panel no longer opens when the terminal is selected. allowingameediting=false was not enough: LightColor is [InGameEditable], Test Mode can build the editor HUD with inGame=false (which ignores that flag), and the in-game editable cache can still treat the item as editable. Runtime AllowInGameEditing is now forced off for lights and the Terminal, and a Harmony prefix on Item.CreateEditingHUD treats Test Mode as in-game.
+– Welcome is a single line. In Test Mode the vanilla Terminal draws the welcome without adding it to history; the plugin then drew a second copy. The first visible line is now reused and recorded in history without a duplicate.
+– Reactor console sliders, the AutoTemp switch, and the heat-pulse buttons are disabled and visibly dimmed while ARC is in control. The red label already appeared because the HUD postfix ran, but Reactor.AutoTemp was assigned every control tick (the setter always calls UpdateUIElementStates and re-enables the sliders), and Reactor.Update re-enables the heat-pulse buttons every frame. AutoTemp is now only written when it is not already off, lock visuals are reapplied from Reactor.Update, and disabled controls are tinted. The ServerEventRead save/restore patch is unchanged.
+
 Version: 0.0.2
 
 – Terminal welcome now appears in a real round and in the submarine editor's Test Mode (vanilla TestGameMode showed the welcome once without adding it to history).

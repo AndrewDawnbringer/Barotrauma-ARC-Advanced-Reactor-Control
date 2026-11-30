@@ -27,13 +27,15 @@ The `mod` folder is the canonical content. It is copied into the game's `LocalMo
 
 ## Building and installing
 
-Set the game directory and the LocalMods target in `UserBuildData.props` or with environment variables. `UserBuildData.props.example` is the template; the filled-in `UserBuildData.props` is not part of the repository.
+The plugin compiles against the official FakeFish NuGet reference assemblies (`Barotrauma.ReferenceAssemblies.Vanilla` and `.Libraries`, version 1.15.33.2). A game install is not required to compile.
+
+To copy the built mod into LocalMods, set the target in `UserBuildData.props` or with the `ARC_DEPLOY_DIR` environment variable. `UserBuildData.props.example` is the template; the filled-in `UserBuildData.props` is not part of the repository.
 
 ```powershell
-# Copy the template and fill in your Barotrauma folder:
+# Copy the template and fill in your LocalMods path:
 copy UserBuildData.props.example UserBuildData.props
 
-.\build.ps1    # dotnet build -> mod\Windows\Client|Server (once a project exists)
+.\build.ps1    # dotnet build -> mod\Windows\Client|Server
 .\deploy.ps1   # robocopy /MIR mod\ -> LocalMods\Advanced Reactor Control (confirm with 'yes')
 ```
 

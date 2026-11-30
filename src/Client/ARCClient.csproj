@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>$(ModName)Client</AssemblyName>
+    <BuildTarget>Client</BuildTarget>
+    <DefineConstants>$(DefineConstants);CLIENT;WINDOWS</DefineConstants>
+  </PropertyGroup>
+  <Target Name="CopyToMod" AfterTargets="Build">
+    <ItemGroup>
+      <_ModOut Include="$(TargetDir)$(TargetName).dll" />
+      <_ModOut Include="$(TargetDir)$(TargetName).deps.json" Condition="Exists('$(TargetDir)$(TargetName).deps.json')" />
+      <_ModOut Include="$(TargetDir)$(TargetName).pdb" Condition="Exists('$(TargetDir)$(TargetName).pdb')" />
+    </ItemGroup>
+    <MakeDir Directories="$(ModDir)Windows\Client" />
+    <Copy SourceFiles="@(_ModOut)" DestinationFolder="$(ModDir)Windows\Client" />
+  </Target>
+</Project>

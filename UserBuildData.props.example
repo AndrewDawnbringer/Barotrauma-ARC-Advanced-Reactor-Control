@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project>
   <PropertyGroup>
-    <!-- Folder that contains Barotrauma.dll -->
+    <!-- Optional. Used by deploy.ps1 as a fallback when ARC_DEPLOY_DIR and ModDeployDir are unset. -->
     <GameDir>X:\Path\To\Barotrauma</GameDir>
     <!-- LocalMods target for deploy.ps1 -->
     <ModDeployDir>X:\Path\To\Barotrauma\LocalMods\Advanced Reactor Control</ModDeployDir>

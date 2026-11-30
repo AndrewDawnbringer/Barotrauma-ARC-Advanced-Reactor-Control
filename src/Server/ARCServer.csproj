@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>$(ModName)Server</AssemblyName>
+    <BuildTarget>Server</BuildTarget>
+    <DefineConstants>$(DefineConstants);SERVER;WINDOWS</DefineConstants>
+  </PropertyGroup>
+  <Target Name="CopyToMod" AfterTargets="Build">
+    <ItemGroup>
+      <_ModOut Include="$(TargetDir)$(TargetName).dll" />
+      <_ModOut Include="$(TargetDir)$(TargetName).deps.json" Condition="Exists('$(TargetDir)$(TargetName).deps.json')" />
+      <_ModOut Include="$(TargetDir)$(TargetName).pdb" Condition="Exists('$(TargetDir)$(TargetName).pdb')" />
+    </ItemGroup>
+    <MakeDir Directories="$(ModDir)Windows\Server" />
+    <Copy SourceFiles="@(_ModOut)" DestinationFolder="$(ModDir)Windows\Server" />
+  </Target>
+</Project>

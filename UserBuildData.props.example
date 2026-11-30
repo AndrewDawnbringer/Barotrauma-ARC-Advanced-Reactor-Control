@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project>
+  <PropertyGroup>
+    <!-- Folder that contains Barotrauma.dll -->
+    <GameDir>X:\Path\To\Barotrauma</GameDir>
+    <!-- LocalMods target for deploy.ps1 -->
+    <ModDeployDir>X:\Path\To\Barotrauma\LocalMods\Advanced Reactor Control</ModDeployDir>
+  </PropertyGroup>
+</Project>

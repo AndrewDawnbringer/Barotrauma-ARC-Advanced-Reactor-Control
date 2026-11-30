@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Items>
+  <!-- Sprite-preview only: no PowerContainer / Powered gameplay.
+       Placeable in the Sub Editor like vanilla battery/supercapacitor
+       (installed Electrical fixture; those items have no Holdable).
+       Scale 0.5 matches vanilla battery / supercapacitor / terminal.
+
+       The main Sprite is cropped to the shaft-outer vertical lines of
+       final9 (x=40 and x=303 on the 344x328 canvas, inclusive).
+       Overhangs (cable bulges, lower curls, down-cables, plinth parts
+       outside those lines) are DecorativeSprites so the interact rect
+       is narrower but the visual is pixel-identical to final9. -->
+  <Item name="" identifier="arc_spritetest" category="Electrical" Scale="0.5" description="" GrabWhenSelected="true">
+    <Sprite texture="%ModDir%/arc_terminal_final12_body.png" sourcerect="0,0,264,328" depth="0.8" origin="0.5,0.5" />
+    <!-- DecorativeSprite.Offset is in unscaled sprite pixels
+         (DecorativeSprite.cs); Item.DrawDecorativeSprites multiplies it by
+         item.Scale. +Y is up, same convention as LightOffset. Origin 0.5,0.5
+         of each 40x328 strip, so offset is the vector from the body center
+         (still final9 (172,164)) to the strip center: left (20,164) ->
+         offset="-152,0"; right (324,164) -> offset="152,0". Depth 0.79
+         draws the cables in front of the main sprite (0.8), matching the
+         original layer order. Do not set offsetanim. -->
+    <DecorativeSprite texture="%ModDir%/arc_terminal_final12_deco_left.png" sourcerect="0,0,40,328" depth="0.79" origin="0.5,0.5" offset="-152,0" />
+    <DecorativeSprite texture="%ModDir%/arc_terminal_final12_deco_right.png" sourcerect="0,0,40,328" depth="0.79" origin="0.5,0.5" offset="152,0" />
+    <!-- LightOffset is in sprite pixels (LightComponent.LightOffset). The
+         client multiplies it by item.Scale (GetLightOffset). +Y is up in
+         world space, toward the top of the sprite. After the body crop,
+         origin 0.5,0.5 is still final9 (172, 164); ARC plate center is
+         still (172, 33); 131 px up -> LightOffset="0,131". The glow sprite
+         is cropped to the same 264x328 body canvas; its letters are shifted
+         down 131 px inside the PNG to cancel this offset. -->
+    <LightComponent range="50" lightcolor="255,186,64,80" alphablend="true" powerconsumption="0" IsOn="true" castshadows="false" allowingameediting="true" LightOffset="0,131">
+      <sprite texture="%ModDir%/arc_terminal_final12_glow.png" sourcerect="0,0,264,328" depth="0.1" origin="0.5,0.5" alpha="1.0" />
+    </LightComponent>
+    <!-- Indicator lights use the same LightComponent-overlay technique as
+         vanilla navterminal (command.xml): body-sized light sprites,
+         lightcolor alpha 0 (no world light), alphablend=false so they are
+         drawn only in the light map, where BlinkFrequency toggles
+         CurrentBrightness. powerconsumption=0 and no parent component so
+         they stay on without wiring (LightComponent.CheckIfNeedsUpdate),
+         except the three status lamps below, which start off. Overlays are
+         264x328 with origin 0.5,0.5, so no LightOffset is needed. -->
+    <LightComponent range="10.0" lightcolor="255,255,255,0" alphablend="false" powerconsumption="0" IsOn="true" minvoltage="0" castshadows="false" allowingameediting="false">
+      <sprite texture="%ModDir%/arc_terminal_final12_lights_steady.png" sourcerect="0,0,264,328" depth="0.025" origin="0.5,0.5" alpha="1.0" />
+    </LightComponent>
+    <!-- All three gauge-stem LEDs share one overlay so they blink in sync. -->
+    <LightComponent range="10.0" lightcolor="255,255,255,0" alphablend="false" powerconsumption="0" IsOn="true" minvoltage="0" castshadows="false" allowingameediting="false" blinkfrequency="1.0">
+      <sprite texture="%ModDir%/arc_terminal_final12_lights_blink.png" sourcerect="0,0,264,328" depth="0.025" origin="0.5,0.5" alpha="1.0" />
+    </LightComponent>
+    <LightComponent range="10.0" lightcolor="255,255,255,0" alphablend="false" powerconsumption="0" IsOn="true" minvoltage="0" castshadows="false" allowingameediting="false">
+      <sprite texture="%ModDir%/arc_terminal_final12_lights_crt.png" sourcerect="0,0,264,328" depth="0.025" origin="0.5,0.5" alpha="1.0" />
+    </LightComponent>
+    <!-- Right-side status lamps. Vanilla cannot route set_state/toggle to
+         one LightComponent when several share an item: Connection.SendSignalIntoConnection
+         broadcasts to every component, and LightComponent.ReceiveSignal only
+         listens for the names toggle / set_state / set_color. The official
+         workaround is ItemComponent.identifier + StatusEffect
+         targetitemcomponent (matches identifier, then type name). Connection
+         StatusEffects do not run when the signal is "0", so a latching
+         set_state pin is impossible in XML. These pins instead apply a short
+         item tag while the signal is non-zero (wire a Switch); the lamp's
+         IsActive conditional follows that tag. Default off. No power pin. -->
+    <LightComponent identifier="lamp_green" range="10.0" lightcolor="255,255,255,0" alphablend="false" powerconsumption="0" IsOn="false" minvoltage="0" castshadows="false" allowingameediting="false">
+      <IsActive HasStatusTag="arc_lamp_green" />
+      <sprite texture="%ModDir%/arc_terminal_final12_lights_lamp_green.png" sourcerect="0,0,264,328" depth="0.025" origin="0.5,0.5" alpha="1.0" />
+    </LightComponent>
+    <LightComponent identifier="lamp_red" range="10.0" lightcolor="255,255,255,0" alphablend="false" powerconsumption="0" IsOn="false" minvoltage="0" castshadows="false" allowingameediting="false">
+      <IsActive HasStatusTag="arc_lamp_red" />
+      <sprite texture="%ModDir%/arc_terminal_final12_lights_lamp_red.png" sourcerect="0,0,264,328" depth="0.025" origin="0.5,0.5" alpha="1.0" />
+    </LightComponent>
+    <LightComponent identifier="lamp_blue" range="10.0" lightcolor="255,255,255,0" alphablend="false" powerconsumption="0" IsOn="false" minvoltage="0" castshadows="false" allowingameediting="false">
+      <IsActive HasStatusTag="arc_lamp_blue" />
+      <sprite texture="%ModDir%/arc_terminal_final12_lights_lamp_blue.png" sourcerect="0,0,264,328" depth="0.025" origin="0.5,0.5" alpha="1.0" />
+    </LightComponent>
+    <ConnectionPanel selectkey="Action" canbeselected="true" msg="ItemMsgRewireScrewdriver" hudpriority="10">
+      <GuiFrame relativesize="0.2,0.32" minsize="400,350" maxsize="480,420" anchor="Center" style="ConnectionPanel" />
+      <RequiredItem items="screwdriver" type="Equipped" />
+      <input name="lamp_green" displayname="arc.pin.lamp_green">
+        <StatusEffect type="OnUse" target="This" tags="arc_lamp_green" duration="0.25" stackable="false" />
+      </input>
+      <input name="lamp_red" displayname="arc.pin.lamp_red">
+        <StatusEffect type="OnUse" target="This" tags="arc_lamp_red" duration="0.25" stackable="false" />
+      </input>
+      <input name="lamp_blue" displayname="arc.pin.lamp_blue">
+        <StatusEffect type="OnUse" target="This" tags="arc_lamp_blue" duration="0.25" stackable="false" />
+      </input>
+    </ConnectionPanel>
+  </Item>
+</Items>

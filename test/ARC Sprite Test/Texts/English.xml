@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<infotexts language="English" nowhitespace="false" translatedname="English">
+  <entityname.arc_spritetest>ARC (sprite teszt)</entityname.arc_spritetest>
+  <entitydescription.arc_spritetest>In-game sprite preview of the ARC terminal. No gameplay logic.</entitydescription.arc_spritetest>
+  <arc.pin.lamp_green>Green lamp</arc.pin.lamp_green>
+  <arc.pin.lamp_red>Red lamp</arc.pin.lamp_red>
+  <arc.pin.lamp_blue>Blue lamp</arc.pin.lamp_blue>
+</infotexts>

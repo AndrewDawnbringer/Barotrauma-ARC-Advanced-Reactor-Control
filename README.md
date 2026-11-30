@@ -1,0 +1,64 @@
+# ARC – Advanced Reactor Control
+
+A non-profit Barotrauma mod that adds a terminal-controlled reactor management system. The `ARC Terminal` item lets the crew run the ship's reactor with commands: automatic and manual modes, heat and meltdown protection, fuel warnings, and docking automation.
+
+The three status lamps on the right side of the terminal (see `SPEC.md` section 14.2.1): green = normal operation, red = alarm (overheating or overload), blue = low fuel or low reactor condition. The C# plugin drives them.
+
+- Status: **design phase**, not yet implemented. The plan is in [`SPEC.md`](SPEC.md).
+- Version: none yet
+- Game version: `1.15.33.2`
+- Technical basis: the game's official C# plugin API (since 1.15.30), plus Harmony (HarmonyX). LuaCs is not a dependency.
+- Steam Workshop ID: none yet
+
+The `mod` folder is the canonical content. It is copied into the game's `LocalMods` folder, not the other way around.
+
+## Layout
+
+- `SPEC.md` — detailed specification
+- `TODO.md` — remaining work
+- `CHANGELOG.md` — changelog
+- `src/` — C# plugin source (client, server, and shared code)
+- `mod/` — packaged mod content (`filelist.xml`, `PluginInfo.xml`, items, texts, textures; built DLLs go to `mod\Windows\Client` and `mod\Windows\Server`)
+- `art/terminal/` — current layered source for the terminal sprite
+- `test/ARC Sprite Test/` — local in-game sprite test mod
+- `extras/` — Workshop description and other attachments
+- `build.ps1` — builds the plugin
+- `deploy.ps1` — mirrors `mod` into LocalMods
+
+## Building and installing
+
+Set the game directory and the LocalMods target in `UserBuildData.props` or with environment variables. `UserBuildData.props.example` is the template; the filled-in `UserBuildData.props` is not part of the repository.
+
+```powershell
+# Copy the template and fill in your Barotrauma folder:
+copy UserBuildData.props.example UserBuildData.props
+
+.\build.ps1    # dotnet build -> mod\Windows\Client|Server (once a project exists)
+.\deploy.ps1   # robocopy /MIR mod\ -> LocalMods\Advanced Reactor Control (confirm with 'yes')
+```
+
+`/MIR` deletes anything in the destination that is not in `mod`. The script will not run unless `mod` contains `filelist.xml`.
+
+Line endings are left unchanged on purpose (`.gitattributes`: `* -text`, `core.autocrlf=false`).
+
+## Why is this repository public?
+
+A public repository is not required for this mod. Because it ships a compiled plugin DLL, the full source is published so that nothing is obfuscated and the code is fully transparent. That way it is clear that no harmful code is or will be included.
+
+## License
+
+All rights reserved for both the code and the art. The source is public for transparency and review. Viewing, building for personal use, and learning are permitted. Copying, redistribution, modified versions, reuploads (including to the Steam Workshop), and commercial use require prior written permission. See `LICENSE` for the full terms, including the disclaimer of warranty.
+
+## Support
+
+There is no guarantee of support, maintenance, or updates for future game versions. The mod is maintained on a best-effort basis, as the author's time allows. The software and assets are provided "as is"; see `LICENSE`.
+
+## Contributing
+
+Bug reports, fixes, and improvements are welcome as issues or pull requests to this repository. Standalone forks, re-releases, or Workshop reuploads are not permitted without the author's permission.
+
+## Credits & notes
+
+This is a fan-made mod. Barotrauma is © FakeFish / Daedalic Entertainment. This project is not affiliated with or endorsed by them.
+
+This project was made with AI assistance. Design, direction, and review are by the author.

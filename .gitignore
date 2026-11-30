@@ -1,0 +1,22 @@
+# Game reference assemblies: compile only, never commit or ship
+lib/
+
+# Build output
+src/**/bin/
+src/**/obj/
+mod/Windows/
+*.user
+.vs/
+.idea/
+
+# Local machine paths
+UserBuildData.props
+
+# Local backups
+backups/*
+!backups/.gitkeep
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store

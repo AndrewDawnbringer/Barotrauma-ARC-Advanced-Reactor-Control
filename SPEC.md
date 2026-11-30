@@ -1,0 +1,711 @@
+# ARC - Advanced Reactor Control: specification
+
+1) Status: **0.7 draft**, 2026-11-30. Not yet implemented.
+2) Target version: Barotrauma `1.15.33.2` (source: FakeFishGames/Barotrauma `master`, `f3a7e78`).
+3) Technical basis: the game's official C# plugin API (since 1.15.30), plus Harmony (HarmonyX).
+4) Changes since 0.1: **the LuaCs approach was dropped.** Version 0.1 was built on the LuaCsForBarotrauma mod. Version 0.2 uses the game's official C# plugin API instead, so the LuaCs-specific pieces (Lua hooks, the sandbox, `Networking.*`, `config.lua`) were removed. LuaCs is not a dependency.
+5) Changes since 0.2: the open questions from section 20 were settled, and the decisions are recorded in the relevant sections. A few later tasks and tests remain (section 20).
+6) Changes since 0.3: terminal condition tiers (4.8). When the terminal is broken, the reactors stay in cold shutdown and the console remains locked.
+7) Changes since 0.4: if the terminal loses power while ARC is on and in control, the same cold shutdown and locked console apply as when it is broken. `arc off` still unlocks the console.
+8) Changes since 0.5: bot behaviour (8.6) and radio control (6.3).
+9) Changes since 0.6: the status lamps on the right side of the terminal (14.2.1): green = normal operation, red = alarm (overheating or overload), blue = low fuel or low reactor condition. The C# plugin drives them.
+10) Markers: **[verified]** = checked in the game source or content files. **[test]** = needs to be tried on a prototype. **[proposal]** = Endy has not decided yet.
+11) Technical details are in the research notes:
+   1) `REACTOR.md`: how the reactor works (heat equation, output band, load, signals, network).
+   2) `ARC-FORMULA-CHECK.md`: review and correction of the control formula, and batteries.
+   3) `ARC-ITEM-DESIGN.md`: structure of the ARC item, reactor detection, power supply, multiplayer pitfalls.
+   4) `ARC-DOCK-IDCARD.md`: docking, ID-card locks, and locking the reactor console.
+
+## 1. Goals and principles
+
+An item called the `ARC terminal`, used to control the ship's reactor (or reactors) with commands. Principles:
+
+1) ARC **only controls a reactor that is wired to it** (4.4). When several reactors are wired in, load is split according to their maximum output (7.4).
+2) **Automatic mode**: ARC sets the reactor from the load and holds temperature in the middle of the optimal band (7.3).
+3) **Manual mode**: the crew sets the reactor, at the console or with commands. Protections still apply (7.5).
+4) **Protections**: heat protection and meltdown protection, with fixed thresholds (section 9).
+5) **Warnings**: per fuel rod, reactor condition, and overload, using lights, sound, and output signals.
+6) **Batteries first**: ARC also manages batteries and supercapacitors on the same grid. If the batteries can cover the load, they carry all of it, and the reactor waits at warm idle (section 11).
+7) **Docking**: at a friendly outpost, if power is actually coming from it, the reactor goes to warm idle and the batteries and supercapacitors charge. On undocking, everything is restored (section 12).
+8) **Every important value is also available as an output signal**, so vanilla circuits can take it further (section 13).
+9) **There is no vanilla (wiring-only) variant.** The C# plugin is the main line of work; a separate vanilla version is not being made at this time.
+
+Out of scope:
+
+1) Not a new reactor type: we control the vanilla `Reactor` component, we do not replace it.
+2) The reactor console is only locked and greyed out (section 8). No new UI is drawn on it.
+3) There is no built-in circuit box in the ARC item (4.7).
+
+## 2. Terms
+
+| Term | Meaning |
+|---|---|
+| ARC | Advanced Reactor Control, the name of the system. |
+| ARC terminal | The mod item (`arc_terminal`). |
+| Plugin | The C# part of the mod (DLL), loaded through the game's official plugin API. |
+| Reactor | An item that has the vanilla `Reactor` component (vanilla: `reactor1`). |
+| Temperature | The reactor's `Temperature` value, between 0 and 100, shown as °C on the console. The wired `temperature_out` signal is a hundred times this (so 5000 is 50 °C). |
+| Fission rate | `TargetFissionRate` (setpoint) and `FissionRate` (actual value). |
+| Turbine output | `TargetTurbineOutput` (setpoint) and `TurbineOutput` (actual value). |
+| Load | How much power (kW) the grid is asking for. |
+| Maximum output | The reactor's real maximum output (kW), including upgrades and talents (`GetMaxOutput()`). |
+| Master switch | `arc on` and `arc off`. When off, ARC does nothing, including protections. |
+| Protection lock | After a protection shutdown, the reactor does not restart on its own (unless automatic restart is enabled). |
+| Outpost | A sub of type `Outpost` or `OutpostModule` (`SubmarineInfo.IsOutpost`). |
+| Captain | The player who has an ID card tagged `id_captain`. |
+
+## 3. Architecture
+
+1) **Plugin (C#, official API).** The entry point is the game's plugin interface. Services used: Harmony (patches), simple hooks (round start, update), item-component registration (a custom `ItemComponent` type for the XML), and networking [verified: `BarotraumaShared/SharedSource/Plugins/`].
+2) **Custom component**: `ArcTerminal` (the name must be unique, because the game looks up components in XML by class name, and vanilla types take precedence) [verified, `ARC-ITEM-DESIGN.md` 1.1]. It derives from `Powered`, so it has a power draw (4.3).
+3) **The server decides.** Anything that changes game state (reactor setpoints, battery charge rate, locks) is decided only on the server (or in the local game in single player). The client displays information and sends commands (section 16).
+4) **The plugin reads and writes the reactor directly.** The wires only provide flavour and permission (4.4). Reactor setpoints are written directly, not through `set_*` signals, because those signals move the setpoint by at most 5 units per second [verified, `ARC-FORMULA-CHECK.md` A5].
+5) **Harmony patches** (must be rechecked after every game update):
+   1) locking the reactor console (section 8),
+   2) the client-side reactor UI (greying out, lever),
+   3) bot reactor operation (`ReactorBase.CrewAIOperate`, 8.6),
+   4) a broken or unpowered ARC (`arc on`, in control): keep the controlled reactors in cold shutdown and the console locked (4.3, 4.8, 8.5),
+   5) intercepting radio commands: `GameServer.SendChatMessage` in multiplayer, `CrewManager.AddSinglePlayerChatMessage` in single player (6.3).
+6) File layout:
+
+```
+mod\
+  filelist.xml
+  PluginInfo.xml
+  Items\arc_terminal.xml
+  Texts\English.xml
+  Texts\Hungarian.xml
+  Windows\Client\ARCClient.dll
+  Windows\Server\ARCServer.dll
+src\                          (C# source, on the GitHub repository)
+```
+
+## 4. The ARC terminal item
+
+### 4.1 Basics
+
+1) A custom item with identifier `arc_terminal`, wall-mounted, with a terminal-style interface.
+2) Components: `ArcTerminal` (command line, display, control), `ConnectionPanel` (pins, screwdriver required), `LightComponent` (three status lamps: green, red, blue, 14.2.1), an alarm sound, and `Repairable` (4.8).
+3) Acquisition: placeable in the Submarine Editor, and craftable. Recipe: one vanilla terminal (`terminal`), one circuit box (`circuitbox`), one FPGA circuit (`fpgacircuit`), and 2 copper (`copper`).
+
+### 4.2 Connections
+
+The connection panel supports up to 256 pins, which is more than enough [verified, `ConnectionPanel.cs:12`].
+
+Inputs:
+
+| Pin | Purpose |
+|---|---|
+| `power_in` | Power supply (4.3). |
+| `temperature_in` | From the reactor's `temperature_out` output. |
+| `meltdown_warning_in` | From the reactor's `meltdown_warning` output. |
+| `power_value_in` | From the reactor's `power_value_out` output. |
+| `load_value_in` | From the reactor's `load_value_out` output. |
+| `fuel_in` | From the reactor's `fuel_out` output. |
+| `fuel_percentage_in` | From the reactor's `fuel_percentage_left` output. |
+| `condition_in` | From the reactor's `condition_out` output. |
+
+Outputs toward the reactor:
+
+| Pin | Goes to |
+|---|---|
+| `shutdown` | The reactor's `shutdown` input. |
+| `set_fissionrate` | The reactor's `set_fissionrate` input. |
+| `set_turbineoutput` | The reactor's `set_turbineoutput` input. |
+
+The remaining outputs (state, alarms, measured values) are in section 13.
+
+Input names end in `_in` because pin names must be unique on an item, and ARC has its own `temperature_out` output.
+
+### 4.3 Power supply
+
+1) `ArcTerminal` derives from `Powered`, with `powerconsumption` of 50 kW, and has a `power_in` input [verified, `ARC-ITEM-DESIGN.md` 3.1].
+2) It is considered powered when `HasPower` is true, meaning voltage has reached `MinVoltage` (0.5 by default). With `power_in` unwired, voltage is 0.
+3) If the terminal **loses power** while ARC is on (`arc on`) and is controlling a reactor, the controlled reactors go into a **safe cold shutdown** (`PowerOn` off, setpoints 0), the console **stays locked**, and ARC **does not hand the reactor back** to manual control. This is the same behaviour as when the terminal is broken (4.8). The display is dark. Heat protection still applies wherever it can. A **Harmony patch** is required so the reactor stays off and the console stays locked while ARC has no power. The server-side plugin enforces this even when the item has no `HasPower` value.
+4) When power returns, the reactor **does not restart on its own**. Restart with `arc restart`, under the 45 °C rule (9.4). If `arc autorestart` is on, it may also restart on its own after cooling [proposal].
+5) This is not the same as `arc off`: the master switch still unlocks the console (8.5).
+
+### 4.4 Mirror wiring (reactor signals and control wires)
+
+Endy's decision: the plugin reads the reactor directly, but **the terminal must be wired as if it were working from the wires**. The wiring is therefore cosmetic, but required.
+
+1) A reactor counts as wired if all **7 of its signal outputs** run to the matching terminal inputs, and the terminal's **3 control outputs** run to the matching reactor inputs.
+2) Check on the 7 inputs: the source of the incoming signal (`signal.source`) is the reactor itself. This still holds through a plain wire, a junction box pass-through, a relay, and a circuit box. It does not hold through a logic item (memory, adder), because that item sends a new signal with itself as the source [verified, `ARC-ITEM-DESIGN.md` 2.2]. An input is live if a signal from the reactor arrived on it in the last 1 second.
+3) Exception: a broken reactor only sends `temperature_out` and `meltdown_warning`, not the rest. For a broken reactor, missing values on the other inputs are therefore not treated as a wiring fault.
+4) Check on the 3 outputs: the wires from those pins reach the reactor input of the same name (directly, or through a relay and a junction box). This only needs to be recomputed when the wiring changes, not every frame.
+5) **ARC does not send a signal on the 3 control outputs.** A real `set_fissionrate` or `set_turbineoutput` signal would start the reactor's slow, 5-units-per-second signal control and would fight the direct write [verified, `ARC-FORMULA-CHECK.md` A5]. `shutdown` shuts the reactor down for any value (including "0"), so nothing is sent on that pin either.
+6) If wiring is missing:
+   1) ARC does not control that reactor,
+   2) the terminal display and the `arc status` reply name which reactor is missing which wire (for example: "Reactor 1: missing: fuel_in, set_turbineoutput"),
+   3) no chat message is sent,
+   4) if no reactor is properly wired, the display shows "No reactor connection" (text key, 14.4), and ARC controls nothing.
+7) More than one reactor may be wired in. Several wires may run to one input (5 by default), because reactors can be told apart by signal source.
+8) If two terminals are wired to the same reactor: a warning is shown, and the first terminal wins (7.1).
+
+### 4.5 Same grid only
+
+1) The plugin groups reactors by power grid (`Connection.Grid`). A group's load is shared only among reactors on the same grid (7.4).
+2) ARC finds batteries from the grid, with no extra wiring: it only manages those on the same grid as the controlled reactors (11.1).
+
+### 4.6 XML sketch (untested)
+
+```xml
+<Item identifier="arc_terminal" category="Electrical,Machine" tags="arc" scale="0.5">
+  <Sprite texture="%ModDir%/arc_terminal.png" sourcerect="0,0,128,128" depth="0.8"/>
+  <ArcTerminal canbeselected="true" selectkey="Select" powerconsumption="50" minvoltage="0.5" msg="ItemMsgInteractSelect">
+    <GuiFrame relativesize="0.4,0.45" anchor="Center" style="ItemUI"/>
+    <!-- ID-card lock: off by default, can be added per placed terminal in the Submarine Editor (5.2) -->
+  </ArcTerminal>
+  <ConnectionPanel selectkey="Action" canbeselected="true" msg="ItemMsgRewireScrewdriver" hudpriority="10">
+    <GuiFrame relativesize="0.2,0.32" minsize="400,350" maxsize="480,420" anchor="Center" style="ConnectionPanel"/>
+    <RequiredItem items="screwdriver" type="Equipped"/>
+    <input name="power_in" displayname="connection.powerin"/>
+    <input name="temperature_in" displayname="arc.pin.temperature_in"/>
+    <!-- the other 6 reactor inputs, the 3 control outputs, and the outputs from section 13 -->
+  </ConnectionPanel>
+  <!-- three status lamps (green, red, blue), driven by the C# plugin, see 14.2.1 -->
+  <!-- Repairable: a 1:1 copy of vanilla reactor1, see 4.8 -->
+</Item>
+```
+
+### 4.7 Circuit box: a companion item, not built in
+
+1) A built-in circuit box (as the lower part of the ARC item) was **rejected**. Reasons [verified, `ARC-ITEM-DESIGN.md` 1.5-1.6]:
+   1) the box treats every pin on the item as its own input or output, including the power and reactor pins,
+   2) selecting the item also opens the box editor next to the terminal,
+   3) the plugin can only feed signals into the box through its input nodes.
+2) Later (not in the first pass): a **separate vanilla circuit box** that can be mounted under the terminal and wired to the terminal outputs. That needs no plugin work; the game already handles saving and sync.
+
+### 4.8 Repair and terminal condition
+
+The terminal's `Repairable` component is **a 1:1 copy of vanilla `reactor1`**, based on `reactor.xml` [verified].
+
+1) Header: `electricalrepairsheader`. Can only be repaired with an equipped screwdriver (`RequiredItem type="equipped"`). Required skill: `electrical` 55 (Electrical Engineering).
+2) Wear: `deteriorationspeed` 0.125 / s, with a random delay between 120 and 720 s (`mindeteriorationdelay` / `maxdeteriorationdelay`). Repair starts below 50% (`RepairThreshold` 50). Repair time: 5 s with enough skill, 25 s with little skill (`fixDurationHighSkill` 5, `fixDurationLowSkill` 25).
+3) Natural wear **stops at 10%** (`MinDeteriorationCondition` 10). Wear can therefore take the terminal into limited operation (below 20%), but it only reaches 0% (broken) from external damage: explosion, fire, EMP, or sabotage. The sabotage floor is also 10% (`minsabotagecondition` 10).
+4) Below 50%, the terminal's power draw increases (vanilla `Repairable.AdjustPowerConsumption`, 1.5× at 0%).
+5) A failed repair causes the same electric shock as on the reactor (`OnFailure`: stun, shock, burn, spark). Below 50%, the same smoke particles appear (`damagebubbles`, `DarkSmoke`), and below 15% `heavysmoke` as well.
+6) Wear only proceeds if the terminal has power (`Powered.ShouldCauseDeterioration` = `HasPower`). On a friendly outpost, spontaneous wear pauses under the vanilla rule.
+
+#### 4.8.1 Condition tiers (Endy's decision)
+
+The tiers apply to the terminal's own condition (`Condition`), not the reactor's. At 50% and above it is fully operational, below 50% it is in degraded operation, below 20% in limited operation, and at 0% it is broken.
+
+1) **50% and above: fully operational.** Control, the display, and protections work as usual.
+2) **Below 50%: degraded operation.** Load is followed more slowly and less accurately, the display sometimes flickers, and a warning is shown on the UI, in the `arc status` reply, and on the `alarm_out` output. Annoying, not dangerous. Follow speed is half of normal, and the setpoint is tracked with a ±5 percentage-point error [proposal].
+3) **Below 20%: limited operation.** Only safe idle and heat protection run, and output is held at a fixed, conservative level. Load is not followed. The ship is weaker, but safe. The fixed level: turbine at 25% of maximum output, temperature around 50 °C [proposal].
+4) **0% (broken, from damage only):** the controlled reactors go into a **safe cold shutdown** (`PowerOn` off, setpoints 0). ARC **does not hand the reactor back** to manual control, and **the console stays locked**. Reason: in combat nobody can run the reactor by hand, and it would melt down. A quick screwdriver repair restores it; a separate `arc restart` is not required.
+5) **Heat protection still works at the lowest tier, and stays available to the end:** at 0%, and even after everything else has stopped. At 0% it cannot be turned off, even if `arc hp off` would otherwise apply.
+
+#### 4.8.2 Unpowered and broken
+
+When ARC is on and in control of a reactor, the two cases are **the same** for shutdown and lock: safe cold shutdown, the console stays locked, and the reactor is not handed back to manual control. Heat protection still applies wherever it can. Both need a Harmony patch (4.3, 8.5). They differ in how they recover and in what the display shows.
+
+1) **No power** (`arc on`, in control, the terminal is not broken): the display is dark. When power returns, the reactor does not restart on its own: `arc restart` is required, under the 45 °C rule. If `arc autorestart` is on, it may also restart on its own after cooling [proposal].
+2) **Broken terminal** (0%): if it has power, the display shows the broken state and that a repair is needed; if it has no power, the display is dark, but the shutdown and lock still hold. A quick screwdriver repair restores it; a separate `arc restart` is not required. If there is still no power after the repair, the unpowered rule in (1) applies.
+3) `arc off` (the master switch) still unlocks the console independently of this (8.5).
+
+## 5. Access
+
+### 5.1 Open by default
+
+By default, anyone who can reach the terminal may use it (under the game's own `CanInteractWith` rules).
+
+### 5.2 ID-card lock, per placed terminal
+
+1) The vanilla mechanism: `RequiredItem type="Picked"` on the `ArcTerminal` component. This can be set per placed terminal in the Submarine Editor, the same way as on doors and cabinets [verified, `ARC-DOCK-IDCARD.md` 2.1]. Example: `id_captain,id_engineer` (the comma means any one of them is enough).
+2) The tags are on the card, not on the player. Anyone who takes or finds the card can get in [verified, `ARC-DOCK-IDCARD.md` 2.2].
+3) Without a card, the terminal cannot be selected. In multiplayer the server rechecks the card on every incoming command, because the game's `CanClientAccess` check does not look at the card.
+4) The connection panel is a separate component; the card lock does not apply to it (a screwdriver is required there).
+
+### 5.3 PIN
+
+1) An optional 4-digit PIN. The captain (with an `id_captain` card) sets it with `arc pin set <4 digits>` and clears it with `arc pin clear`.
+2) If a PIN is set, and the player has not unlocked the terminal yet in this round, the terminal itself prompts: the display shows "PIN:", and the player types **only the 4 digits**, with no command. The typed digits are shown as asterisks. After a successful entry, that player is not prompted again for the rest of the round.
+3) Failed attempts:
+   1) after 3 failed attempts, no further attempt is allowed for 60 seconds,
+   2) after 5 failed attempts, the terminal enters **lockdown** (5.4).
+4) The failed-attempt counter is **shared per terminal**, not per player.
+5) The typed PIN does not appear in the terminal history and is not written to the server log.
+6) The PIN is stored with the terminal's saved data (section 15). It is not encrypted: anyone who opens the submarine file can see it. This must be stated in the mod description.
+
+### 5.4 Lockdown
+
+1) In lockdown the terminal accepts no commands. The exception is `arc lockdown off`, which only the captain may issue.
+2) `arc lockdown on`: the captain can also put the terminal into lockdown by hand.
+3) During lockdown, ARC control, protections, and warnings **keep running** with the last settings. Only commands are blocked.
+4) Clearing the lockdown resets the failed PIN-attempt counter.
+
+## 6. Commands
+
+### 6.1 Rules
+
+1) Only lines with the `arc` prefix are handled. Plain `help` also works.
+2) Case does not matter, and extra spaces are ignored. The `%` sign is optional, and both a comma and a decimal point are accepted.
+3) Setter commands with no parameter print the current value.
+4) On bad input, the reply says what is wrong and what to type.
+5) A line is at most 200 characters (the game's chat-message limit). Long replies are split across several lines.
+6) Rate limit: at most 5 commands per second per terminal.
+7) Command words are English and are not translated. Replies appear in the player's own language (14.4).
+8) A command may come from the terminal or from the radio (6.3). A radio command is subject to the same PIN, ID card, lockdown, and failure counter.
+
+### 6.2 Full command list
+
+| Command | Effect | Default |
+|---|---|---|
+| `arc help [command]` | A short list, or a detailed description of one command. | |
+| `arc status` | Full state: master switch, mode, protections, docking, and per reactor temperature, fission, turbine, output, load, rods, condition, missing wires, and batteries. | |
+| `arc on` / `arc off` | Master switch. When off, ARC does nothing (including protections, warnings, battery management, and docking), and the reactor console unlocks. | off |
+| `arc auto` / `arc manual` | Operating mode. | auto |
+| `arc fission <0-100>` | Manual mode: fission-rate setpoint. Error in automatic mode. | |
+| `arc turbine <0-100>` | Manual mode: turbine-output setpoint. Error in automatic mode. | |
+| `arc limit <kW>` / `arc limit off` | Upper cap on the combined output of the reactors (7.6). Replaces the old `arc output`. | off |
+| `arc hp on\|off` | Heat protection on/off (9.2). | on |
+| `arc autorestart on\|off` | Automatic restart after a protection shutdown, once the reactor has cooled (9.4). | off |
+| `arc restart` | Clears the protection lock, an emergency shutdown, or a cold shutdown after power loss, and restarts, but only below 45 °C (9.4). | |
+| `arc fuelwarn <1-50>` | Fuel-warning threshold, per rod, in percent (section 10). | 5% |
+| `arc cond <0-100>` / `arc cond off` | Reactor-condition warning threshold, in percent (9.6). | 30% |
+| `arc overload on\|off` | Overload warning: the load is higher than the reactors can supply (9.7). | on |
+| `arc dock on\|off` | Docking automation on/off (section 12): warm idle and charging at a friendly outpost. | on |
+| `arc battery on\|off` | Battery management on/off (section 11). This also does not run under `arc off`. | on |
+| `arc battery prio on\|off` | Battery priority: the batteries carry the load first (11.3). | on |
+| `arc battery charge on\|off\|auto` | Charging: `on` always, `off` never (both override docking charge), `auto` lets ARC decide (11.4). | auto |
+| `arc battery reserve <0-100>` | Reserve: below this percentage ARC holds the batteries back and the reactor carries the full load (11.3). | 10% |
+| `arc pin set <4 digits>` / `arc pin clear` | Set or clear the PIN, captain's card only (5.3). Entering the PIN is not a command: the terminal prompts for it. | no PIN |
+| `arc lockdown on\|off` | Lockdown on/off, captain only (5.4). | off |
+| `arc chat on\|off` | Master switch for ARC chat messages (14.2). | on |
+| `arc radio on\|off` | Accept radio commands (6.3). | on |
+| `arc alarm on\|off\|test` | Alarm sound on/off, or a test. | on |
+| `arc light on\|off` | Alarm light on/off. | on |
+| `arc log [n]` | The last n events (protection, docking, alarm, lockdown) with timestamps. | n = 10 |
+
+Changes from the 0.1 list:
+
+1) Dropped: `arc scram` (the reactor console power button is the emergency shutdown instead, 8.3), `arc mode auto|manual` (`arc auto` and `arc manual` instead), `arc reactor on|off`, `arc target`, `arc mp` (meltdown protection cannot be turned off, except with the master switch), `arc ack`, `arc list`, `arc select`, `arc reset`.
+2) Renamed: `arc flv` became `arc fuelwarn`, `arc output` became `arc limit <kW>`.
+3) New: `arc autorestart`, `arc cond`, `arc overload`, `arc battery ...`, `arc pin ...`, `arc lockdown`, `arc chat`, `arc radio`, `arc light`.
+
+### 6.3 Radio control (Endy's decision)
+
+`arc` commands may also be issued over radio chat if the player has a headset (a picked-up `WifiComponent` linked to chat), the device can transmit, and the player is within the terminal's radio range. The same PIN, ID card, lockdown, and failure counter apply as at the terminal. `arc radio on|off`, on by default.
+
+1) **This is feasible** without an official chat hook, using Harmony patches [verified, source: FakeFishGames/Barotrauma `f3a7e78`]. The official plugin API (`HookDelegates.cs`) does not offer a chat event.
+2) Multiplayer: the client message arrives through `ChatMessage.ServerRead` (`GameServer.ClientReadIngame`, 1518), then `GameServer.SendChatMessage` decides the type and, for radio, checks `ChatMessage.CanUseRadio` (4031-4034). The plugin patches `SendChatMessage`: if the type is radio, the text is an ARC command, `arc radio` is on, and the player is in range, the command is processed.
+3) Single player: in `CrewManager` chat input, the type becomes `ChatMessageType.Radio` if radio mode or the `r`/`radio` prefix is used and `CanUseRadio` is true (CrewManager.cs, 168-181). The plugin patches `CrewManager.AddSinglePlayerChatMessage`. [test]: the command reaches the plugin in both single player and multiplayer.
+4) Radio is recognized when the type is `ChatMessageType.Radio` and `CanUseRadio` is true. That checks whether the character's inventory has a picked-up item with a `WifiComponent`, whether `LinkToChat` is on, and whether `CanTransmit` is true (not jammed, and `HasRequiredContainedItems` is satisfied). The vanilla `headset` (`Content\Items\Jobgear\misc.xml`) has a range of 35000 and `LinkToChat` is on. Since the 0.18 update this headset **has no** required battery: the `CanTransmit` contained-items check is true on an empty list. If another radio item requires a battery, the game already asks for it.
+5) Distance: the ARC terminal **does not** get a `WifiComponent`, so the terminal needs no battery and no channel. The plugin compares the distance between the player's picked-up radio `WorldPosition` and the terminal `WorldPosition` with the radio's `Range`, the same way `WifiComponent.CanReceive` uses the sender's range (162-180). The terminal position is more accurate than the submarine origin.
+6) If several terminals are in range, the command reaches the nearest one the player is allowed to use (PIN, card, lockdown) [proposal].
+7) The plugin **swallows** the radio command (and the PIN in particular): it is not broadcast as a radio transmission to others. The reply is a direct message to the sender (`SendDirectChatMessage`, or the local chat in single player). The PIN is therefore not overheard.
+8) Ordinary (non-radio) chat does not control ARC. Voice chat (VOIP) does not either. The terminal UI keeps working as usual, including when `arc radio` is off.
+9) Limits: if the radio is jammed (`JamTimer`), `CanUseRadio` is false and the command does not go through. There is no channel matching on the terminal, because it has no wifi component. [test]: edge of range, another submarine, jamming, no card, PIN over the radio.
+
+## 7. Control
+
+### 7.1 States
+
+1) Master switch: `on` or `off`.
+2) Mode: `auto` or `manual`.
+3) Protection lock: none, or active because of heat protection or meltdown protection.
+4) Docked state: none, or at a friendly outpost with outpost power.
+5) Settings are per terminal. If two terminals are wired to the same reactor, a warning is shown (on the display and in `arc status`, not in chat), and **the terminal that first obtained a valid wiring connection controls the reactor**. The second one does not write to that reactor. If the first loses its wiring, the other may take over.
+
+### 7.2 Priority within a cycle
+
+The cycle runs on the server, every frame (the reactor also calculates every frame). From highest priority to lowest:
+
+1) Meltdown protection (9.3).
+2) Heat protection (9.2), including at 0% (4.8).
+3) Broken or unpowered terminal: cold shutdown (4.3, 4.8).
+4) Limited operation, below 20% (4.8).
+5) Emergency shutdown at the reactor console (8.3).
+6) Docking automation (section 12).
+7) Degraded operation (below 50%, 4.8), or a manual setting (7.5), or the automatic calculation (7.3), with the `limit` cap (7.6).
+
+### 7.3 Automatic mode: the corrected formula
+
+The old formula (`turbine = load / 5000 * 100`, `fission = turbine / (fuel_out / 75)`) is wrong [verified, `ARC-FORMULA-CHECK.md` A2-A3]:
+
+1) 5000 is only the base reactor's maximum output. The submarine file can override it, upgrades add +3% per level, and an engineering talent multiplies by 1.1. The real `GetMaxOutput()` value must be used instead.
+2) With the constant 75, temperature settles at half of the turbine value (10 °C at 20% turbine), not at a constant value. The reactor then has no headroom upward, and rarely enters the optimal band.
+
+The corrected formula (on the server, every frame, per grid, `T* = 50`):
+
+```
+M_i    = GetMaxOutput(reactor_i)                   kW, including upgrades and talents
+F_i    = the reactor's fuel_out value              (sum of the rods' heat potential: 80/100/150 per rod)
+cap_i  = min(100, F_i)                             fission upper cap
+tMax_i = min(100, max(0, cap_i * F_i / 50 - T*))   the highest turbine at which T* can still be held
+
+L      = grid load (GridInfo.Load)
+u      = min(1, max(0, L / (M_1 + M_2 + ...)))     shared turbine ratio
+Turbine setpoint_i = min(100 * u, tMax_i)
+Fission setpoint_i = 50 * (TurbineOutput_i + T*) / F_i + 0.5 * 50 * (T* - Temperature_i) / F_i
+                     (clamped between 0 and cap_i)
+```
+
+1) Fission is calculated from the **actual** turbine output, not from the setpoint, because the turbine follows about twice as fast as fission. In simulation, temperature stayed between 47 and 53 °C even under large load steps this way; calculated from the setpoint, it swung between 18 and 89 °C [verified by simulation, `ARC-FORMULA-CHECK.md` A4].
+2) 50 °C is the middle of the optimal band at every skill level. This is where the reactor reaches its full output (below 50 °C the output cap is `maximum output * T / 50`).
+3) Fuel limit: with one uranium rod (F = 80), at 50 °C the turbine can reach at most about 78%. If `tMax_i` is the limiting factor, batteries cover the shortfall and an overload warning is raised (9.7).
+4) ARC turns off the vanilla `AutoTemp` switch on the controlled reactor. Otherwise the vanilla automatic would overwrite it every frame, and a separate intervention would also run in the first 5 seconds of the round [verified, `REACTOR.md` 6.3].
+5) With battery priority (11.3), `L` in the formula is replaced by the part the batteries do not cover, and if they cover all of it, the reactor goes to warm idle.
+6) ARC writes the setpoints directly (immediately) and flags the game that they must be synced (`unsentChanges`), so clients see them within 0.5 seconds [verified, `ARC-ITEM-DESIGN.md` Q4].
+
+### 7.4 Multiple reactors
+
+1) Every wired reactor on the same grid gets the **same turbine percentage**: `100 * L / (M_1 + M_2 + ...)`. This splits the load in proportion to maximum outputs, the same way the game does [verified, `ARC-FORMULA-CHECK.md` A6]. Example: a 5000 kW and a 3000 kW reactor, 6000 kW load: both at 75%, 3750 + 2250 kW.
+2) Each reactor gets its fission from its own fuel, temperature, and turbine.
+3) Total load must be read from the grid, not by summing the reactors' `load_value_out` values, because outside the band that would count the shortfall more than once.
+4) A reactor that is broken, shut down, under a protection lock, or limited by fuel drops out of the shared calculation. The others then redistribute the load.
+5) Reactors on different grids are controlled independently.
+
+### 7.5 Manual mode
+
+1) The reactor console is **not locked**; the crew can also set it at the console. The `arc fission` and `arc turbine` commands work too.
+2) Protections (section 9) and warnings still apply in manual mode, and they override a manual setting.
+3) In manual mode, vanilla `AutoTemp` belongs to the crew.
+
+### 7.6 Output limit (`arc limit`)
+
+1) `arc limit <kW>`: the combined output of the controlled reactors may be at most this much. In the formula, `L` is then replaced by `min(L, limit)`.
+2) If the load is above the cap, batteries cover the shortfall and an overload warning is raised.
+3) The old `arc output x +y%` command is not needed, because the plugin reads maximum output including bonuses.
+
+## 8. Locking the reactor console
+
+### 8.1 When
+
+**Only in automatic mode** (and only if ARC is on, has power, and has a wired reactor). In manual mode the console is free.
+
+**Exception:** if the terminal is broken (0%, 4.8), or loses power while ARC is on and in control of a reactor (4.3), the console of the controlled reactors **stays locked**, regardless of the mode setting. The crew may not take over the reactor by hand until ARC is repaired, or until power returns and `arc restart` (or automatic restart, 9.4) has run.
+
+### 8.2 How [verified, `ARC-DOCK-IDCARD.md` 3.]
+
+1) **Server-side overwrite**: every frame, ARC rewrites `AutoTemp = off`, `PowerOn`, and the two setpoints. Any change made by hand or by a bot is lost within one frame.
+2) **Rejecting console events in multiplayer**: a Harmony patch on `Reactor.ServerEventRead` that saves, then restores, the state (setpoints, `AutoTemp`, `PowerOn`, heat pulse, last user). The patch must not skip the original method, or the message will not be read through and the network data will desync.
+3) **Greyed-out UI**: a client-side patch on `Reactor.UpdateUIElementStates`. The sliders, the automatic switch, and the heat-pulse buttons are disabled, and a label on the console says that ARC is in control (text key).
+4) **The lever is shown in the automatic position, for appearance only**: the console's automatic/manual switch looks like it is in automatic, while vanilla `AutoTemp` is actually off.
+5) **Bots**: see 8.6. Control is blocked while locked by a patch on `ReactorBase.CrewAIOperate`. Fuel-rod changes remain allowed while locked.
+6) The console container (fuel rods) can still be used while locked.
+
+### 8.3 The power button as emergency shutdown
+
+1) The console power button still works while locked; this is the **emergency shutdown**: the reactor stops (`PowerOn` off).
+2) After an emergency shutdown, ARC **stays on** (the button does not flip the master switch), but it does not restart the reactor on its own. Restart with `arc restart`, under the same rules as the protection lock (9.4).
+3) The reactor's `shutdown` input (a wired signal) also shuts it down; ARC does not block that.
+
+### 8.4 What the lock cannot do
+
+1) Keyboard (arrow-key) adjustment can move the displayed value on the client for a moment; the server overwrites it at once.
+2) The patches depend on the game's internal code and must be rechecked after every game update.
+
+### 8.5 Safe unlock
+
+The console lock is cleared **immediately** if ARC is turned off (`arc off`), loses its reactor wiring, or switches to manual mode, so the crew can take over the reactor. `arc off` (the master switch) still unlocks the console.
+
+**Exception:** if the terminal is broken (0%, 4.8), or loses power while ARC is on and in control of a reactor (4.3), the console **does not** unlock, and the reactors stay in cold shutdown. Power loss **does not** unlock the console. A Harmony patch is required so the reactor stays off and the console stays locked while ARC is broken or has no power (section 3, 4.8.2).
+
+### 8.6 Bots (Endy's decision)
+
+ARC has no fuel of its own, only the reactor does. Bots change the reactor rods; they do not refuel ARC.
+
+1) **In automatic mode**, if the console is locked, bots do not touch reactor-console controls. They may still change fuel rods while it is locked.
+2) The terminal is handled by the vanilla repair AI: `AIObjectiveRepairItems` and `AIObjectiveRepairItem`. Because `Repairable` matches the reactor's (`electrical` 55), the same bots that repair the reactor (engineer / Engineer) repair it. The Mechanic job's mechanical skill is not enough unless the bot's `electrical` value is high enough. No extra patch is needed for this: the `Repairable` component is added to the `Item.RepairableItems` list. [test]: bots find and repair a damaged terminal.
+3) If ARC is off (`arc off`), or the console is not locked, bots run the reactor the vanilla way (`CrewAIOperate`).
+4) In a cold shutdown with the console locked (broken or unpowered, 4.3, 4.8), bots **do not** operate the reactor. They may change rods and repair the terminal, but they do not turn the reactor back on.
+5) Bots never issue `arc` commands and do not deal with the PIN.
+6) Required patch: `ReactorBase.CrewAIOperate` (ReactorBase.cs, 396). While locked, the control branch (`PowerOn`, `AutoTemp`, setpoints, shutdown/detonate) is skipped, and the fuel-change branch is kept. If the console is free, the patch does not intervene. `AIObjectiveOperateItem` calls this method (375), so it does not need a separate patch, but [test] that a bot does not turn the reactor back on after a locked cold shutdown.
+
+## 9. Protections and warnings
+
+### 9.1 Vanilla thresholds
+
+| What | Condition | If nobody has operated the reactor in the round (the usual case with ARC) |
+|---|---|---|
+| Fire | 20 s above the fire threshold (`optimalTemperature.Y`, between 60 and 70 °C depending on skill) | 60 °C |
+| Meltdown | 120 s above the meltdown threshold (`allowedTemperature.Y`, between 70 and 90 °C) | 70 °C |
+
+[verified, `ARC-FORMULA-CHECK.md` A7, `REACTOR.md` 6.5 and 8.] The old `6482` (64.82 °C) threshold is above the fire limit in the worst case.
+
+### 9.2 Thresholds (Endy's decision: 50 / 55 / 59 / 69 °C)
+
+| Temperature | Role |
+|---|---|
+| 50 °C | Automatic-mode target temperature (7.3). |
+| 55 °C | Warning (message, light, `overheat_out`), and heat protection starts reducing fission. |
+| 59 °C | **Heat protection**: the reactor shuts down, protection lock, alarm. Can be turned off with `arc hp off`. |
+| 69 °C | **Meltdown protection**: immediate emergency shutdown, protection lock, alarm. Cannot be turned off (except with the master switch). |
+
+The thresholds are set for the worst case (no skill), so they trip before the fire and meltdown limits.
+
+Heat protection still works at the terminal's lowest condition, and stays available to the end: at 0%, and even after everything else has stopped (4.8). At 0% it cannot be turned off, even if `arc hp off` would otherwise apply.
+
+### 9.3 Meltdown protection
+
+1) Condition: temperature is at least 69 °C, or the reactor is in `meltdown_warning`.
+2) Action: `PowerOn` off, setpoints 0, protection lock, alarm (light, sound, `alarm_out`).
+
+### 9.4 Protection lock and restart
+
+1) After a trip, an emergency shutdown (8.3), or power loss (4.3), the reactor does not restart on its own. ARC stays on and waits for `arc restart` (or automatic restart, if that is enabled).
+2) `arc restart`: clears the lock and restarts, **but only if temperature is below 45 °C**. At a higher temperature the reply says to wait.
+3) `arc autorestart on`: after cooling, ARC restarts on its own, **also only below 45 °C**. **Off** by default. After power loss, once power has returned, automatic restart may work the same way [proposal].
+
+### 9.5 What protection cannot do
+
+1) It cannot do anything with a melted or broken reactor (condition 0).
+2) After a shutdown, a ship with no batteries is left without power.
+
+### 9.6 Reactor condition (`arc cond`)
+
+If the reactor's condition (`condition_out`) falls below the threshold, a warning is raised (message, light, `condition_low_out`). Default: 30%.
+
+### 9.7 Overload (`arc overload`)
+
+A warning (message, `overload_out`) if the grid load is higher for a sustained period (proposal: 3 s) than the controlled reactors can supply (because of a fuel limit, `limit`, or maximum output), and the batteries are covering it or there is a voltage drop.
+
+## 10. Fuel warning, per rod
+
+1) The vanilla reactor has 4 rod slots, and the rods deplete together [verified, `REACTOR.md` 3.].
+2) ARC **watches all 4 slots separately**, and warns per rod when that rod's condition falls below the threshold (`arc fuelwarn`, 5% by default). Example: "Rod 2: 15% left" (text key).
+3) An empty slot and a 0% rod get a separate message ("Rod 3: empty"). A 0% rod no longer produces any heat.
+4) Rod condition is also shown on the `r1_rod1_out` ... `r3_rod4_out` outputs (section 13), per reactor, but only for the first 3 wired reactors (12 pins). For an empty slot the output is `-1` [proposal]. From the 4th reactor onward, rods are only shown on the display and in the `arc status` reply.
+5) Hysteresis: the warning clears 2 percentage points above the threshold.
+6) With several reactors, the message also includes the reactor number.
+
+## 11. Batteries and supercapacitors
+
+### 11.1 Which ones are managed
+
+1) Only those on the **same grid** as the controlled reactors (4.5). No extra wiring is required.
+2) Both the battery (`battery`, `shuttlebattery`) and the supercapacitor (`supercapacitor`) are a `PowerContainer` [verified].
+3) Batteries on another grid are not managed by ARC, but `arc status` still lists them ("on a separate grid").
+
+### 11.2 How they work [verified, `ARC-FORMULA-CHECK.md` B1-B2]
+
+1) Charging appears on the grid as ordinary consumption, which the reactor sees as load.
+2) Discharge comes after the reactor, and only covers the shortfall.
+3) Charge rate is set in steps of 10% of the maximum (50 kW steps on a vanilla battery).
+4) Efficiency: battery 0.95, supercapacitor 0.1.
+
+### 11.3 Battery priority (Endy's decision)
+
+With `arc battery prio on` (on by default), in automatic mode:
+
+1) **If the batteries can cover the load** (their combined charge is above the reserve, and their combined maximum output covers the load), everything runs from the batteries, and the reactor goes to **warm idle**: turbine around 0, fission just enough to hold temperature around 50 °C. The reactor can then take over the load in seconds (the turbine follows in about 0.5 s). It does not shut down.
+2) **If the batteries cannot cover it** (their output is not enough), the reactor supplies **only the difference**, and the batteries keep discharging down to the reserve. The reactor's load is then `L - (combined maximum output of the batteries)`, and the 7.3 formula is calculated from that.
+3) **Below the reserve**, ARC holds the batteries back (discharge is disabled), and the reactor carries the full load (7.3).
+4) The reserve needs hysteresis so it does not chatter: hold-back is only released once charge has risen 5 percentage points above the reserve.
+5) `arc battery prio off`: the reactor carries the load (7.3), and the batteries only cover the shortfall, as they do in the game by default.
+6) In manual mode the crew decides the load; ARC only holds the batteries back according to the reserve.
+
+### 11.4 Charging
+
+1) **Batteries do not charge** except on command or while docked. The game charges them as consumers by default, so ARC sets the charge rate of managed batteries to 0 when they should not be charging.
+2) `arc battery charge on`: charge always, at full rate (the reactor sees this as load too). This overrides docking charge.
+3) `arc battery charge off`: never charge, not even while docked.
+4) `arc battery charge auto` (the default): ARC decides:
+   1) at a friendly outpost with outpost power: charge from the outpost at full rate (12.2),
+   2) otherwise from reactor surplus, but only if the load is not high: the load is at most 50% of the output the reactors can reach at 50 °C, and there is no overheating or fuel limit.
+5) When charging from surplus, ARC raises the charge rate in small steps and, in the same frame, adjusts the turbine to match, so the reactor does not leave its output band [verified, `ARC-FORMULA-CHECK.md` B4]. Charge rate is set in steps of 10% of the maximum.
+6) If there is a shortfall (the reactor cannot keep up, fuel limit, overheating), surplus charging drops to **0 at once**. The battery then does not charge and discharge at the same time.
+7) Order: the least-charged battery is charged first.
+
+### 11.5 Other
+
+1) Supercapacitors have poor efficiency (0.1), so ARC only charges them while docked, or when `arc battery charge on` is set.
+2) Hold-back is done by disabling `PowerContainer` discharge (the state that corresponds to the `disable_output` input). The plugin sets this directly on the server; the client only displays it [test: discharge is actually disabled on the server, and the client display matches].
+3) If ARC is setting the charge rate, bots do not change it [verified].
+4) `arc battery off`: ARC does not touch the batteries (no charging, hold-back, or priority), and only displays them. The reactor then carries the full load.
+5) Battery management also does not run under `arc off`.
+
+## 12. Docking
+
+### 12.1 Detection [verified, `ARC-DOCK-IDCARD.md` 1.]
+
+1) The same condition the reactor uses to conserve fuel:
+   1) the level is an outpost level,
+   2) the submarine belongs to the players' team,
+   3) among the docked vessels there is an outpost on the `FriendlyNPC` team.
+2) In that case the rods do not deplete anyway, but the reactor still produces power and heat.
+
+### 12.2 Logic
+
+1) **Checking outpost power**: ARC only acts if outpost power has actually arrived. That requires an outpost reactor or power source on the grid, and voltage must be in order. Vanilla ships and outposts have their docking connectors wired [verified: 233 vanilla submarine files], but not every outpost has a reactor.
+2) If power is coming in (and `arc dock on`):
+   1) the controlled reactors go to **warm idle** (turbine around 0, temperature held around 50 °C); they do not shut down. The rods do not deplete there anyway, and on undocking the reactor can take over the load quickly,
+   2) the batteries **and** the supercapacitors charge from the outpost at full rate (unless `arc battery charge off` is set).
+3) If no power is coming in, ARC keeps controlling as usual, and the terminal shows that there is no outpost power.
+4) **On undocking**, everything is restored to the pre-docking state: reactor modes and settings, and battery charge rates and hold-back.
+5) While docked, the outpost reactor is also on the grid, so the load is not only on ARC's reactors. Warm idle avoids that [verified, `ARC-DOCK-IDCARD.md` 1.3].
+6) The docked state must hold for 3 seconds before ARC acts [proposal].
+
+## 13. Output pins
+
+Every output is updated every frame. The numbers are integers, with no decimals.
+
+| Output | Value |
+|---|---|
+| `alarm_out` | 1 if any alarm is active, otherwise 0. Also 1 when the terminal is below 50% (4.8). |
+| `overheat_out` | 1 at 55 °C or above, otherwise 0. |
+| `fuel_low_out` | 1 if any rod is below the threshold, otherwise 0. |
+| `condition_low_out` | 1 if reactor condition is below the threshold, otherwise 0. |
+| `overload_out` | 1 on overload, otherwise 0. |
+| `state_out` | State code, see below. |
+| `temperature_out` | Temperature in °C (the hottest controlled reactor). |
+| `fission_out` | Fission rate % (average). |
+| `turbine_out` | Turbine output % (average). |
+| `output_out` | Combined output of the controlled reactors, in kW. |
+| `load_out` | Grid load, in kW. |
+| `r1_rod1_out` ... `r1_rod4_out` | Condition of each rod in the 1st wired reactor, in %, or -1 for an empty slot [proposal]. |
+| `r2_rod1_out` ... `r2_rod4_out` | Rods of the 2nd wired reactor, the same way. |
+| `r3_rod1_out` ... `r3_rod4_out` | Rods of the 3rd wired reactor, the same way. |
+| `battery_charge_out` | Average battery charge %. |
+| `battery_stored_out` | Total stored energy (kW·min). |
+| `battery_flow_out` | Net flow in kW: positive = charging, negative = discharging. |
+| `battery_count_out` | Number of managed batteries and supercapacitors. |
+
+`state_out` values for the first pass:
+
+| Value | Code | Meaning |
+|---|---|---|
+| 0 | OFF | ARC is off (`arc off`). Power loss while ARC was on is not OFF, but TRIPPED (waiting for a restart). |
+| 1 | AUTO | Automatic mode. |
+| 2 | MANUAL | Manual mode. |
+| 3 | TRIPPED | Protection lock or emergency shutdown, waiting for a restart. |
+| 4 | DOCKED | Docked, with outpost power, at warm idle. |
+| 5 | LOCKDOWN | The terminal is in lockdown. |
+| 6 | DAMAGED | Terminal condition is below 50% (degraded, limited, or broken) [proposal]. |
+
+If more than one state is true at once, the output gives the more severe one, in this order: OFF, TRIPPED, LOCKDOWN, DOCKED, then AUTO or MANUAL. "No reactor connection" is not a separate code: the display and `arc status` show it. If 6 (DAMAGED) is included, the proposed order is: OFF, TRIPPED, DAMAGED, LOCKDOWN, DOCKED, then AUTO or MANUAL [proposal].
+
+Rod outputs exist only for the first 3 wired reactors, 4 pins each, 12 connections in total. These `rN_rodK_out` names are used instead of `rod1_out` ... `rod4_out`. If there is no wired reactor at a given index, the 4 outputs for it are -1. From the 4th reactor onward, rods appear only on the display and in the `arc status` reply.
+
+The 3 control outputs toward the reactor (`shutdown`, `set_fissionrate`, `set_turbineoutput`) are silent (4.4).
+
+## 14. Messages, alarms, and texts
+
+### 14.1 Display
+
+1) ARC replies and events appear on the terminal display, prefixed with `ARC> ` and a severity marker (`[OK]`, `[INFO]`, `[WARNING]`, `[ALERT]`, as text keys).
+2) The list of missing wires appears on the display and in the `arc status` reply, not in chat.
+3) Terminal condition below 50% (degraded, limited, or broken) is shown on the UI and in the `arc status` reply (4.8).
+
+### 14.2 Alarms
+
+1) Light: the red status lamp on the right side of the terminal (14.2.1). The `arc light` switch controls the light signal.
+2) Sound: an alarm sound on the terminal (`arc alarm`).
+3) Output signals: section 13.
+4) `arc chat on|off` (on by default): the master switch for ARC chat messages. When on, important events (protection shutdown, fuel, overload, docking) also go to chat. When off, ARC writes nothing to chat. The list of missing wires never goes to chat (14.1).
+5) `arc alarm on|off` (sound) and `arc light on|off` (light) are on by default.
+
+#### 14.2.1 Status lamps (Endy's decision)
+
+There are three round lamps on the right side of the terminal, stacked vertically: green, red, and blue. The C# plugin drives them from reactor state:
+
+1) Green: the reactor is running normally.
+2) Red: alarm (overheating or overload).
+3) Blue: low fuel or low reactor condition.
+
+In the sprite test mod, the same lamps can be driven from the `lamp_green`, `lamp_red`, and `lamp_blue` inputs (a continuous 1/0 signal, for example from a switch; a button pulse only flashes them briefly).
+
+### 14.3 Log
+
+`arc log [n]`: the most recent events (protection trip, restart, docking, alarm, lockdown, failed PIN). At most 50 events per terminal. They are also written to the server log, without the PIN.
+
+### 14.4 Texts and languages
+
+1) **No text is hard-coded.** Every string is a text key in the `Texts\*.xml` files, with the `arc.` prefix.
+2) The default language is English (`Texts\English.xml`). Hungarian is ARC's own `Texts\Hungarian.xml` file, **not** part of the Hungarian language mod. Both files are listed in `filelist.xml`, the same way as in the Revolver rifle mod.
+3) The game loads every `Text` file listed in `filelist.xml` and selects by the root element's `language` attribute (`language="English"`, `language="Hungarian"`). If a key is missing in the selected language, the English one is shown instead.
+4) The server sends a text key and parameters; the client assembles the string in its own language. Every player therefore sees the reply in their own language.
+5) In the English texts, avoid the word "link" (use "connection" or "wiring" instead). Example: `arc.status.noreactor` = "No reactor connection", in Hungarian "Nincs reaktorkapcsolat".
+6) Translation: to add another language, copy `English.xml`, change the `language` attribute (for example `language="German"`), and either send it to us for inclusion in the mod or release it as a small separate mod. The Workshop description will include a short translation guide (section 17).
+7) Example keys:
+
+| Key | English |
+|---|---|
+| `arc.welcome` | ARC - Advanced Reactor Control. Type "arc help" for commands. |
+| `arc.status.noreactor` | No reactor connection. |
+| `arc.status.nopower` | No power. |
+| `arc.wiring.missing` | Reactor {n}: missing wiring: {pins} |
+| `arc.hp.warn` | [WARNING] Reactor {n} temperature {t} C. Reducing fission. |
+| `arc.hp.trip` | [ALERT] HEAT PROTECTION: reactor {n} shut down at {t} C. |
+| `arc.mp.trip` | [ALERT] MELTDOWN PROTECTION: reactor {n} emergency shutdown! |
+| `arc.fuel.rod` | [WARNING] Reactor {n}, rod {r}: {x}% left. |
+| `arc.pin.prompt` | PIN: |
+| `arc.lockdown.on` | [ALERT] Terminal locked down. Only the captain can unlock it. |
+| `arc.console.locked` | Controlled by ARC |
+| `arc.warn.twoterminals` | [WARNING] Reactor {n} is already controlled by another ARC terminal. |
+| `arc.cond.degraded` | [WARNING] ARC terminal at {x}%. Control is slower and less precise. |
+| `arc.cond.reduced` | [WARNING] ARC terminal at {x}%. Safe idle only, limited output. |
+| `arc.cond.broken` | [ALERT] ARC terminal broken. Reactors in cold shutdown. Repair with a screwdriver. |
+
+## 15. Saving
+
+1) Settings saved per terminal: master switch, mode, `hp`, `autorestart`, `fuelwarn`, `cond`, `overload`, `limit`, `dock` settings, battery settings, `chat`, `radio`, `alarm`, `light`, PIN, lockdown, and the pre-docking state.
+2) Approach: saved properties on the `ArcTerminal` component (`IsPropertySaveable.Yes`), so they persist with the submarine file and the campaign save.
+3) Not saved: the protection lock, timers, the PIN-attempt counter, per-player PIN unlocks for the round, and the log.
+
+## 16. Multiplayer
+
+1) **The plugin is required on both the client and the server** (the custom component type is needed on both sides, and console locking, greying out, and language assembly are client-side).
+2) Control, protections, batteries, and locks are decided only on the server. A client never writes to the reactor [verified, `ARC-ITEM-DESIGN.md` Q4].
+3) A typed command is sent from the client as a custom network event. The server rechecks access, the card, and the PIN, then sends the reply back as a text key and parameters.
+4) ARC's own state (mode, lock, alarm) is synced from server to client, so the greyed-out console and the display match on every client.
+5) Signals are simulated on both sides, so output-pin values on the client may be approximate. Anything that changes game state is decided on the server.
+6) The plugin is two separate DLLs (client and server), because server-only calls (`CreateServerEvent`) exist only in the server program.
+
+## 17. Release and distribution
+
+1) A **public GitHub repository** with the full source.
+2) The DLLs are built by **GitHub Actions**, with **attestation** (build provenance), so anyone can check that a released DLL was built from the public source.
+3) **No obfuscation.**
+4) The Workshop description will state that the mod contains a C# plugin, where the source is, how to verify a release, and a short translation guide (copy `English.xml`, change the `language` attribute, and send it to us or release it as a small separate mod).
+5) The local `mod` folder remains the canonical content; `deploy.ps1` mirrors it into `LocalMods`.
+
+## 18. Test plan (draft)
+
+| # | Test | Expected result |
+|---|---|---|
+| 1 | Terminal without power (`arc on`, in control) | Dark display, cold shutdown, console stays locked, heat protection still applies wherever it can. When power returns there is no automatic start; `arc restart` is required (45 °C), unless `arc autorestart` is on [proposal]. `arc off` still unlocks the console. |
+| 2 | A missing wire (each of the 10 in turn) | The display and `arc status` name it exactly, and there is no control. |
+| 3 | Automatic mode, load steps | Temperature around 47 to 53 °C, voltage around 1. |
+| 4 | Two reactors (5000 + 3000 kW) | The same turbine percentage, proportional split. |
+| 5 | Heat protection, meltdown protection, and emergency shutdown | Trip at 59 °C, 69 °C, or the console power button. Lock, ARC stays on, `arc restart` only works below 45 °C. |
+| 6 | Console lock in multiplayer | A client-side change does not stick, the UI is greyed out, and the power button shuts down. |
+| 7 | Bots | In automatic mode with a locked console they do not touch the controls, but may change rods. Under `arc off` they run the reactor the vanilla way. After a broken or unpowered cold shutdown they do not turn it back on. Engineer bots repair the terminal. |
+| 8 | Battery priority | At a light load everything runs from the batteries and the reactor stays at warm idle. At a heavy load the reactor supplies only the difference. Below 10% the reactor carries all of it. |
+| 8b | Charging from surplus (`auto`) | Charges only at a light load, and does not push the reactor out of its band. |
+| 9 | Docking at an outpost with and without power | Warm idle and charging of batteries and supercapacitors, or normal control. Restored on undocking. |
+| 10 | PIN and lockdown | The terminal shows a "PIN:" prompt, digits as asterisks. After 3 failures, a 60 s wait; after 5, lockdown; the captain unlocks it. |
+| 11 | Per-terminal card lock | Cannot be selected without a card; can be selected with a taken card. |
+| 12 | Language | An English client and a Hungarian client each see the same reply in their own language. |
+| 13 | Two terminals on the same reactor | A warning, the first one controls, the second does not write. |
+| 14 | Battery hold-back (discharge disabled) | Discharge is actually disabled on the server, and the client display matches. [test] |
+| 15 | Loading the plugin on a client from the Workshop | The client loads the plugin, and it is clear what the player must allow. [test] |
+| 16 | Terminal wear and condition tiers | Natural wear stops at 10% and enters limited operation; it does not go to 0%. Below 50%: slower follow, flickering display, warning, and `alarm_out`. Below 20%: fixed conservative output, heat protection still runs. |
+| 17 | Broken terminal (0%, from damage) | Cold shutdown, console stays locked, heat protection stays available. A screwdriver repair restores it. Without power the console also stays locked, the same as after power loss (4.3, 4.8.2). |
+| 18 | Radio command | With a headset, in range, and `arc radio on`, the command is accepted; the PIN and card are still required. The command is not broadcast as a radio transmission. Without a headset or range, or with `arc radio off`, it does not go through. [test] |
+| 19 | Radio PIN | The digits do not appear on other players' radios. A failed PIN increments the terminal counter. [test] |
+
+## 19. Risks
+
+1) The Harmony patches depend on the game's internal code and may break with each update (console, UI, bots).
+2) The plugin API is relatively new (1.15.30). How Workshop-distributed plugins load, and player trust, are still open questions (section 17).
+3) The 7-input signal-source check does not work through a logic item. That is intentional, but it must be explained to the player.
+4) While docked, the outpost reactor is also on the grid, which can interfere with control (12.2).
+
+## 20. Open questions and remaining tests
+
+The decisions from the 0.2 list are in the relevant sections. What is still open or needs testing:
+
+1) The companion circuit box (4.7): later, a vanilla circuit box mounted under the terminal. Not in the first pass.
+2) How the plugin is loaded on clients from the Workshop, and what the player must allow for that? [test]
+3) Server-side disabling of battery discharge: the prototype must confirm that `PowerContainer` discharge actually stops, and that the client display matches (11.5). [test]
+
+## 21. Sources
+
+1) Research notes (internal notes, not part of this repository): `REACTOR.md`, `ARC-FORMULA-CHECK.md`, `ARC-ITEM-DESIGN.md`, `ARC-DOCK-IDCARD.md`.
+2) The game's source: https://github.com/FakeFishGames/Barotrauma (`master`, `f3a7e78` = `1.15.33.2`).
+3) The game's installed content files (read only): `Content\Items\Reactor\reactor.xml`, `Content\Items\Electricity\poweritems.xml`, `Content\Items\Electricity\signalitems.xml`, `Content\Items\Door\doors.xml`, `Content\Talents\Engineer\TalentsEngineer.xml`, `Content\Upgrades\UpgradeModules.xml`, and the vanilla submarine files.
+4) The earlier system: `FDF-Vortex-E1` (a wiring-only ARC), and the 0.1 specification draft.

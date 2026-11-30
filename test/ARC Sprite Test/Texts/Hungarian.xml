@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<infotexts language="Hungarian" nowhitespace="false" translatedname="Magyar">
+  <entityname.arc_spritetest>ARC (sprite teszt)</entityname.arc_spritetest>
+  <entitydescription.arc_spritetest>Az ARC terminál sprite-előnézete a játékban. Nincs játéklogika.</entitydescription.arc_spritetest>
+  <arc.pin.lamp_green>Zöld lámpa</arc.pin.lamp_green>
+  <arc.pin.lamp_red>Piros lámpa</arc.pin.lamp_red>
+  <arc.pin.lamp_blue>Kék lámpa</arc.pin.lamp_blue>
+</infotexts>

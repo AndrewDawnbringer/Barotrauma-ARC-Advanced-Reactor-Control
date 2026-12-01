@@ -33,7 +33,7 @@ An item called the `ARC terminal`, used to control the ship's reactor (or reacto
 Out of scope:
 
 1) Not a new reactor type: we control the vanilla `Reactor` component, we do not replace it.
-2) The reactor console is only locked and greyed out (section 8). No new UI is drawn on it.
+2) The reactor console is locked while ARC is in automatic control (section 8). A semi-transparent overlay and a centred label are drawn on the existing console; no separate control panel is added to it.
 3) There is no built-in circuit box in the ARC item (4.7).
 
 ## 2. Terms
@@ -62,7 +62,7 @@ Out of scope:
 4) **The plugin reads and writes the reactor directly.** The wires only provide flavour and permission (4.4). Reactor setpoints are written directly, not through `set_*` signals, because those signals move the setpoint by at most 5 units per second [verified, `ARC-FORMULA-CHECK.md` A5].
 5) **Harmony patches** (must be rechecked after every game update):
    1) locking the reactor console (section 8),
-   2) the client-side reactor UI (greying out, lever),
+   2) the client-side reactor UI (lock overlay, automatic-control lamp, lever),
    3) bot reactor operation (`ReactorBase.CrewAIOperate`, 8.6),
    4) a broken or unpowered ARC (`arc on`, in control): keep the controlled reactors in cold shutdown and the console locked (4.3, 4.8, 8.5),
    5) intercepting radio commands: `GameServer.SendChatMessage` in multiplayer, `CrewManager.AddSinglePlayerChatMessage` in single player (6.3).
@@ -408,8 +408,8 @@ Fission setpoint_i = 50 * (TurbineOutput_i + T*) / F_i + 0.5 * 50 * (T* - Temper
 
 1) **Server-side overwrite**: every frame, ARC rewrites `AutoTemp = off`, `PowerOn`, and the two setpoints. Any change made by hand or by a bot is lost within one frame.
 2) **Rejecting console events in multiplayer**: a Harmony patch on `Reactor.ServerEventRead` that saves, then restores, the state (setpoints, `AutoTemp`, `PowerOn`, heat pulse, last user). The patch must not skip the original method, or the message will not be read through and the network data will desync.
-3) **Greyed-out UI**: a client-side patch on `Reactor.UpdateUIElementStates`. The sliders, the automatic switch, and the heat-pulse buttons are disabled, and a label on the console says that ARC is in control (text key).
-4) **The lever is shown in the automatic position, for appearance only**: the console's automatic/manual switch looks like it is in automatic, while vanilla `AutoTemp` is actually off.
+3) **Lock overlay**: client-side patches on `Reactor.UpdateUIElementStates`, `UpdateHUDComponentSpecific`, and `Reactor.Update`. While locked, a semi-transparent grey overlay covers the reactor `GuiFrame`, with a larger centred `arc.console.locked` label. The overlay swallows mouse clicks so the vanilla sliders and AutoTemp lever cannot be used. Clicks that land on the power button are forwarded so it remains the emergency shutdown (8.3). The overlay does not cover the ARC terminal or the usual way to close the console (deselect). The sliders, the automatic switch, and the heat-pulse buttons stay disabled underneath as a backstop (they are not tinted: those controls already look grey in vanilla). The overlay is removed when the console is unlocked.
+4) **The lever and the Automatic-control lamp are shown for appearance only**: the console's automatic/manual switch looks like it is in automatic, and the yellow indicator lamp next to it is lit, while vanilla `AutoTemp` is actually off so ARC can write setpoints.
 5) **Bots**: see 8.6. Control is blocked while locked by a patch on `ReactorBase.CrewAIOperate`. Fuel-rod changes remain allowed while locked.
 6) The console container (fuel rods) can still be used while locked.
 
@@ -674,10 +674,10 @@ In the official item the plugin sets each lamp's `LightComponent.IsOn`. The lamp
 
 ## 16. Multiplayer
 
-1) **The plugin is required on both the client and the server** (the custom component type is needed on both sides, and console locking, greying out, and language assembly are client-side).
+1) **The plugin is required on both the client and the server** (the custom component type is needed on both sides, and console locking, the lock overlay, and language assembly are client-side).
 2) Control, protections, batteries, and locks are decided only on the server. A client never writes to the reactor [verified, `ARC-ITEM-DESIGN.md` Q4].
 3) A typed command is sent from the client as a custom network event. The server rechecks access, the card, and the PIN, then sends the reply back as a text key and parameters.
-4) ARC's own state (mode, lock, alarm) is synced from server to client, so the greyed-out console and the display match on every client.
+4) ARC's own state (mode, lock, alarm) is synced from server to client, so the lock overlay and the display match on every client.
 5) Signals are simulated on both sides, so output-pin values on the client may be approximate. Anything that changes game state is decided on the server.
 6) The plugin is two separate DLLs (client and server), because server-only calls (`CreateServerEvent`) exist only in the server program.
 
@@ -698,7 +698,7 @@ In the official item the plugin sets each lamp's `LightComponent.IsOn`. The lamp
 | 3 | Automatic mode, load steps | Temperature around 47 to 53 °C, voltage around 1. |
 | 4 | Two reactors (5000 + 3000 kW) | The same turbine percentage, proportional split. |
 | 5 | Heat protection, meltdown protection, and emergency shutdown | Trip at 59 °C, 69 °C, or the console power button. Lock, ARC stays on, `arc restart` only works below 45 °C. |
-| 6 | Console lock in multiplayer | A client-side change does not stick, the UI is greyed out, and the power button shuts down. |
+| 6 | Console lock in multiplayer | A client-side change does not stick, the lock overlay is shown, and the power button shuts down. |
 | 7 | Bots | In automatic mode with a locked console they do not touch the controls, but may change rods. Under `arc off` they run the reactor the vanilla way. After a broken or unpowered cold shutdown they do not turn it back on. Engineer bots repair the terminal. |
 | 8 | Battery priority | At a light load everything runs from the batteries and the reactor stays at warm idle. At a heavy load the reactor supplies only the difference. Below 10% the reactor carries all of it. |
 | 8b | Charging from surplus (`auto`) | Charges only at a light load, and does not push the reactor out of its band. |

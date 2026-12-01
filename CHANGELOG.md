@@ -5,6 +5,13 @@ Entry format:
 Version: X.Y.Z
 – change
 
+Version: 0.0.4
+
+– After `table` (or any output long enough to fill the Terminal's 60-line history), later commands were echoed but got no reply, and the lock visuals stopped appearing because they depend on those commands. The cause was not rich-text parsing of `|` `+` `-` or `‖`. Vanilla `ShowOnDisplay` trims `messageHistory` from the front at 60 lines; the poller then set its cursor to `history.Count` (still 60), so the next command sat at index 59 and was never seen. The poller now fingerprints the history, aligns a snapshot to detect how many front lines were trimmed, and only reads the new lines. `WriteLine` and welcome recording call the same sync. `table` and `tabletest` are safe.
+– The command poller and each command handler are wrapped in try/catch that writes `PollTerminalCommands failed` / `HandleCommandLine failed` to the F3 console, so a thrown exception cannot kill the reply loop silently.
+– The lock visuals no longer rely on greying the sliders and AutoTemp lever (those controls already look grey in vanilla). While ARC is on and in automatic mode, a semi-transparent grey overlay covers the reactor console `GuiFrame`, with a larger centred "Controlled by ARC" label (`arc.console.locked`). The overlay swallows mouse clicks so the vanilla sliders cannot be used. Clicks on the power button are forwarded so it remains the emergency shutdown (8.3). The ARC terminal and the usual way to close the console (deselect) are not covered. The overlay is removed when ARC is off or in manual mode. The sliders stay disabled underneath as a backstop. The ServerEventRead save/restore patch is unchanged.
+– While ARC is in automatic control, the vanilla "Automatic control" indicator lamp (`autoTempLight`) is lit for appearance; it returns to the vanilla AutoTemp && PowerOn behaviour when ARC is not in control.
+
 Version: 0.0.3
 
 – `status` is no longer a dense blob: it uses a header, a separator, one labelled value per line, and a blank line between the control, reactor, rod, battery, and terminal groups. The same layout is used for `help`.

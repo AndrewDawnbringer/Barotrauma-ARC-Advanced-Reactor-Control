@@ -252,6 +252,8 @@ internal static class ArcPatchReactorUpdateUI
     private static readonly FieldInfo? BoostUpField = AccessTools.Field(typeof(Reactor), "temperatureBoostUpButton");
     private static readonly FieldInfo? BoostDownField = AccessTools.Field(typeof(Reactor), "temperatureBoostDownButton");
     private static readonly Dictionary<ushort, GUITextBlock> Labels = new();
+    private static readonly Dictionary<ushort, GUIButton> Overlays = new();
+    private static readonly FieldInfo? AutoTempLightField = AccessTools.Field(typeof(Reactor), "autoTempLight");
 
     private static void Postfix(Reactor __instance)
     {
@@ -261,6 +263,9 @@ internal static class ArcPatchReactorUpdateUI
     internal static void ApplyConsoleVisuals(Reactor reactor)
     {
         bool locked = reactor.ShouldLockConsole();
+        // Keep the vanilla controls unusable as a backstop. Do not tint them:
+        // the sliders and AutoTemp lever already look grey when AutoTemp is off,
+        // so greying showed nothing. The overlay is the visible lock.
         SetEnabled(reactor.FissionRateScrollBar, !locked);
         SetEnabled(reactor.TurbineOutputScrollBar, !locked);
         SetEnabled(reactor.AutoTempSwitch, !locked);
@@ -268,58 +273,21 @@ internal static class ArcPatchReactorUpdateUI
         SetEnabled(BoostDownField?.GetValue(reactor) as GUIComponent, !locked);
         if (locked)
         {
+            TryShowAutoLever(reactor);
             LogLockVisuals(reactor);
         }
-        // 8.3: the power button remains the emergency shutdown.
-        if (locked)
-        {
-            TryShowAutoLever(reactor);
-        }
 
-        UpdateLabel(reactor, locked);
+        SetAutoTempLamp(reactor, locked);
+        UpdateLockOverlay(reactor, locked);
     }
-
-    private static readonly Dictionary<int, Color> OriginalColors = new();
 
     private static void SetEnabled(GUIComponent? component, bool enabled)
     {
-        if (component == null)
+        if (component != null)
         {
-            return;
-        }
-
-        component.Enabled = enabled;
-        component.CanBeFocused = enabled;
-        ApplyLockedTint(component, enabled);
-        foreach (GUIComponent child in component.GetAllChildren())
-        {
-            child.Enabled = enabled;
-            child.CanBeFocused = enabled;
-            ApplyLockedTint(child, enabled);
+            component.Enabled = enabled;
         }
     }
-
-    private static void ApplyLockedTint(GUIComponent component, bool enabled)
-    {
-        int id = component.GetHashCode();
-        if (enabled)
-        {
-            if (OriginalColors.TryGetValue(id, out Color original))
-            {
-                component.Color = original;
-            }
-        }
-        else
-        {
-            if (!OriginalColors.ContainsKey(id))
-            {
-                OriginalColors[id] = component.Color;
-            }
-
-            component.Color = Color.Lerp(OriginalColors[id], Color.Black, 0.45f);
-        }
-    }
-
 
     private static bool _loggedVisuals;
 
@@ -331,11 +299,26 @@ internal static class ArcPatchReactorUpdateUI
         }
 
         _loggedVisuals = true;
-        string fission = reactor.FissionRateScrollBar == null ? "null" : reactor.FissionRateScrollBar.Enabled.ToString();
-        string turbine = reactor.TurbineOutputScrollBar == null ? "null" : reactor.TurbineOutputScrollBar.Enabled.ToString();
-        string autoTemp = reactor.AutoTempSwitch == null ? "null" : reactor.AutoTempSwitch.Enabled.ToString();
-        ArcTerminal.DebugLog("Console visuals applied: fission.Enabled=" + fission + " turbine.Enabled=" + turbine + " autotemp.Enabled=" + autoTemp + ".");
+        ArcTerminal.DebugLog("Console lock overlay applied (auto mode).");
     }
+
+    private static void SetAutoTempLamp(Reactor reactor, bool locked)
+    {
+        if (AutoTempLightField?.GetValue(reactor) is not GUITickBox lamp)
+        {
+            return;
+        }
+
+        // Cosmetic only: the vanilla lamp is Selected = AutoTemp && PowerOn,
+        // but ARC turns AutoTemp off so it can write setpoints. Light it
+        // while ARC is in automatic control; otherwise leave the vanilla value
+        // already set this frame by UpdateUIElementStates.
+        if (locked)
+        {
+            lamp.Selected = true;
+        }
+    }
+
     private static void TryShowAutoLever(Reactor reactor)
     {
         GUIButton? lever = reactor.AutoTempSwitch;
@@ -355,32 +338,74 @@ internal static class ArcPatchReactorUpdateUI
         }
     }
 
-    private static void UpdateLabel(Reactor reactor, bool locked)
+    private static void UpdateLockOverlay(Reactor reactor, bool locked)
     {
-        if (reactor.GuiFrame == null)
+        GUIComponent? frame = reactor.GuiFrame;
+        if (frame == null)
         {
             return;
         }
 
-        if (!Labels.TryGetValue(reactor.Item.ID, out GUITextBlock? label) || label.RectTransform.Parent == null)
+        ushort id = reactor.Item.ID;
+        if (!Overlays.TryGetValue(id, out GUIButton? overlay) || overlay.RectTransform.Parent == null)
         {
-            label = new GUITextBlock(
-                new RectTransform(new Vector2(1f, 0.08f), reactor.GuiFrame.RectTransform, Anchor.TopCenter)
-                {
-                    RelativeOffset = new Vector2(0f, 0.02f)
-                },
-                string.Empty,
+            Color dim = new Color(0, 0, 0, 150);
+            overlay = new GUIButton(new RectTransform(Vector2.One, frame.RectTransform, Anchor.Center), style: null)
+            {
+                Color = dim,
+                HoverColor = dim,
+                SelectedColor = dim,
+                PressedColor = dim,
+                DisabledColor = dim,
+                CanBeFocused = true,
+                PlaySoundOnSelect = false,
+                IgnoreLayoutGroups = true,
+                UserData = reactor
+            };
+            overlay.OnClicked = OnOverlayClicked;
+            var label = new GUITextBlock(
+                new RectTransform(new Vector2(0.9f, 0.3f), overlay.RectTransform, Anchor.Center),
+                ArcTerminal.T("arc.console.locked"),
                 textColor: Color.Red,
-                textAlignment: Alignment.Center)
+                font: GUIStyle.LargeFont,
+                textAlignment: Alignment.Center,
+                wrap: true)
             {
                 CanBeFocused = false
             };
-            Labels[reactor.Item.ID] = label;
+            Labels[id] = label;
+            Overlays[id] = overlay;
         }
 
-        label.Text = locked ? ArcTerminal.T("arc.console.locked") : string.Empty;
-        label.TextColor = Color.Red;
-        label.Visible = locked;
+        if (Labels.TryGetValue(id, out GUITextBlock? text))
+        {
+            text.Text = ArcTerminal.T("arc.console.locked");
+            text.TextColor = Color.Red;
+            text.Visible = locked;
+        }
+
+        overlay.Visible = locked;
+        overlay.CanBeFocused = locked;
+        if (locked)
+        {
+            overlay.RectTransform.SetAsLastChild();
+        }
+    }
+
+    private static bool OnOverlayClicked(GUIButton button, object userdata)
+    {
+        // Swallow every click on the console. SPEC 8.3: the power button
+        // stays the emergency shutdown, so forward clicks that land on it.
+        if (userdata is Reactor reactor && reactor.PowerButton != null)
+        {
+            GUIButton power = reactor.PowerButton;
+            if (power.Rect.Contains(PlayerInput.MousePosition) && power.OnClicked != null)
+            {
+                return power.OnClicked(power, power.UserData);
+            }
+        }
+
+        return true;
     }
 }
 

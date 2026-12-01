@@ -57,6 +57,7 @@ public partial class ArcTerminal : Powered
     // The official reference assemblies mark Terminal as internal, so the
     // component is reached through Item.Components and reflection (SPEC 6).
     private ItemComponent? _terminal;
+    private readonly ArcHistoryCursor _historyCursor = new();
     private int _historySeen;
 
 
@@ -129,6 +130,18 @@ public partial class ArcTerminal : Powered
 
     private void PollTerminalCommands()
     {
+        try
+        {
+            PollTerminalCommandsCore();
+        }
+        catch (System.Exception ex)
+        {
+            DebugLog("PollTerminalCommands failed: " + ex.GetType().Name + ": " + ex.Message);
+        }
+    }
+
+    private void PollTerminalCommandsCore()
+    {
         _terminal ??= FindTerminalComponent(Item);
         if (_terminal == null)
         {
@@ -141,33 +154,81 @@ public partial class ArcTerminal : Powered
             return;
         }
 
-        if (_historySeen > history.Count)
+        // Vanilla Terminal trims messageHistory from the front at 60 lines.
+        // A raw index of history.Count misses the next command once the cap
+        // is reached, because Count stays 60 and the new line is at 59.
+        List<string> current = FingerprintHistory(history);
+        int start = _historyCursor.FindNewStart(current);
+        int removed = current.Count >= start ? (_historyCursor.SnapshotCount - start) : 0;
+        if (removed > 0)
         {
-            _historySeen = 0;
+            DebugLog("Terminal history trimmed by " + removed + " line(s); poll cursor adjusted.");
         }
 
-        // Snapshot the count so replies written during handling are not parsed as commands.
-        int end = history.Count;
-        for (int i = _historySeen; i < end; i++)
+        // Only walk lines that existed before we write any replies.
+        int end = current.Count;
+        for (int i = start; i < end; i++)
         {
+            if (i >= history.Count)
+            {
+                break;
+            }
+
             object? message = history[i];
-            if (message == null)
+            if (message == null || IsWelcomeMessage(message))
             {
                 continue;
             }
-            if (IsWelcomeMessage(message))
-            {
-                continue;
-            }
+
             string line = GetMessageText(message)?.Trim().Trim('\r') ?? "";
             if (line.Length == 0)
             {
                 continue;
             }
-            HandleCommandLine(line, fromRadio: false);
+
+            try
+            {
+                HandleCommandLine(line, fromRadio: false);
+            }
+            catch (System.Exception ex)
+            {
+                DebugLog("HandleCommandLine failed (" + line + "): " + ex.GetType().Name + ": " + ex.Message);
+            }
         }
-        IList? after = GetMessageHistory(_terminal);
-        _historySeen = after?.Count ?? end;
+
+        RememberHistory();
+    }
+
+    private void RememberHistory()
+    {
+        IList? history = _terminal == null ? null : GetMessageHistory(_terminal);
+        if (history == null)
+        {
+            return;
+        }
+
+        List<string> current = FingerprintHistory(history);
+        _historyCursor.Sync(current);
+        _historySeen = current.Count;
+    }
+
+    private static List<string> FingerprintHistory(IList history)
+    {
+        var list = new List<string>(history.Count);
+        for (int i = 0; i < history.Count; i++)
+        {
+            object? message = history[i];
+            if (message == null)
+            {
+                list.Add("N:");
+                continue;
+            }
+
+            string flag = IsWelcomeMessage(message) ? "W:" : "M:";
+            list.Add(flag + (GetMessageText(message) ?? ""));
+        }
+
+        return list;
     }
 
     private static ItemComponent? FindTerminalComponent(Item item)
@@ -257,7 +318,7 @@ public partial class ArcTerminal : Powered
         {
             // Test Mode can already have drawn a second, non-history copy.
             DedupeWelcomeDisplay(_terminal, welcome);
-            _historySeen = history?.Count ?? _historySeen;
+            RememberHistory();
             _welcomeEnsured = true;
             return;
         }
@@ -269,8 +330,7 @@ public partial class ArcTerminal : Powered
             // without drawing a second copy.
             AddWelcomeToHistoryOnly(_terminal, welcome);
             DedupeWelcomeDisplay(_terminal, welcome);
-            history = GetMessageHistory(_terminal);
-            _historySeen = history?.Count ?? _historySeen;
+            RememberHistory();
             _welcomeEnsured = true;
             DebugLog("Welcome already on display; recorded in history only.");
             return;
@@ -290,8 +350,7 @@ public partial class ArcTerminal : Powered
         }
 
         DedupeWelcomeDisplay(_terminal, welcome);
-        history = GetMessageHistory(_terminal);
-        _historySeen = history?.Count ?? _historySeen;
+        RememberHistory();
         _welcomeEnsured = true;
         DebugLog("Welcome written to terminal history (" + (_historySeen) + " lines). HasPower=" + HasPower + ".");
     }
@@ -527,11 +586,7 @@ public partial class ArcTerminal : Powered
                 showMessage?.SetValue(_terminal, line);
             }
         }
-        IList? history = GetMessageHistory(_terminal);
-        if (history != null)
-        {
-            _historySeen = history.Count;
-        }
+        RememberHistory();
     }
 
     private const int MaxReplyLineLength = 200;

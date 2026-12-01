@@ -10,19 +10,44 @@ public partial class ArcTerminal
 {
     private void WriteStatus()
     {
-        WriteLine(BuildStatusText(asTable: false).TrimEnd());
+        WriteFormatted("status", BuildStatusText(asTable: false, GetTableLineWidth()).TrimEnd());
     }
 
     private void WriteStatusTable()
     {
-        WriteLine(BuildStatusText(asTable: true).TrimEnd());
+        WriteFormatted("table", BuildStatusText(asTable: true, GetTableLineWidth()).TrimEnd());
     }
 
     private void WriteTableTest()
     {
-        WriteLine(ArcStatusFormat.AlignmentTest().TrimEnd());
-        WriteLine("");
-        WriteLine(BuildStatusText(asTable: true).TrimEnd());
+        int width = GetTableLineWidth();
+        int prefix = GetLineStartSymbolLength();
+        var sb = new StringBuilder();
+        sb.AppendLine(ArcStatusFormat.WidthRuler(width, ArcStatusFormat.MaxLineLength, prefix));
+        sb.AppendLine();
+        sb.AppendLine(ArcStatusFormat.AlignmentTest(width).TrimEnd());
+        sb.AppendLine();
+        sb.Append(BuildStatusText(asTable: true, width).TrimEnd());
+        string body = sb.ToString().TrimEnd();
+        int lines = ArcStatusFormat.CountLines(body);
+        body += "\n" + "tabletest: " + lines.ToString(CultureInfo.InvariantCulture)
+            + " lines before this marker (preferred "
+            + ArcStatusFormat.PreferredMaxLines.ToString(CultureInfo.InvariantCulture)
+            + ", history cap 60).";
+        WriteFormatted("tabletest", body);
+    }
+
+    private void WriteFormatted(string kind, string text)
+    {
+        int lines = ArcStatusFormat.CountLines(text);
+        if (lines > ArcStatusFormat.PreferredMaxLines)
+        {
+            DebugLog(kind + " output is " + lines.ToString(CultureInfo.InvariantCulture)
+                + " lines (preferred max " + ArcStatusFormat.PreferredMaxLines.ToString(CultureInfo.InvariantCulture)
+                + ", history cap 60).");
+        }
+
+        WriteLine(text);
     }
 
     internal void ReportRodsAfterOn()
@@ -56,7 +81,7 @@ public partial class ArcTerminal
         WriteLine(string.Join("\n\n", blocks));
     }
 
-    private string BuildStatusText(bool asTable)
+    private string BuildStatusText(bool asTable, int maxWidth)
     {
         var report = GetWiringReport();
         var wired = new List<Reactor>();
@@ -99,7 +124,8 @@ public partial class ArcTerminal
             sb.AppendLine(ArcStatusFormat.AsciiTable(
                 T("arc.lbl.control"),
                 new[] { T("arc.lbl.field"), T("arc.lbl.value") },
-                RowsToCells(controlRows)));
+                RowsToCells(controlRows),
+                maxWidth));
         }
         else
         {
@@ -154,7 +180,7 @@ public partial class ArcTerminal
                 sb.AppendLine(ArcStatusFormat.AsciiTable(
                     reactorTitle,
                     new[] { T("arc.lbl.field"), T("arc.lbl.value") },
-                    RowsToCells(reactorRows)));
+                    RowsToCells(reactorRows), maxWidth));
             }
             else
             {
@@ -171,7 +197,7 @@ public partial class ArcTerminal
                     sb.AppendLine(ArcStatusFormat.AsciiTable(
                         rodTitle,
                         new[] { T("arc.lbl.field"), T("arc.lbl.value") },
-                        RowsToCells(rodRows)));
+                        RowsToCells(rodRows), maxWidth));
                 }
                 else
                 {
@@ -208,7 +234,7 @@ public partial class ArcTerminal
             sb.AppendLine(ArcStatusFormat.AsciiTable(
                 T("arc.lbl.terminal"),
                 new[] { T("arc.lbl.field"), T("arc.lbl.value") },
-                RowsToCells(termRows)));
+                RowsToCells(termRows), maxWidth));
         }
         else
         {
@@ -237,7 +263,7 @@ public partial class ArcTerminal
             sb.AppendLine(ArcStatusFormat.AsciiTable(
                 T("arc.lbl.batteries"),
                 new[] { T("arc.lbl.field"), T("arc.lbl.value") },
-                RowsToCells(batteryRows)));
+                RowsToCells(batteryRows), maxWidth));
         }
         else
         {

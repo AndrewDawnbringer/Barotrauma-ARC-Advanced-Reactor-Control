@@ -7,6 +7,7 @@ using Barotrauma.Networking;
 using HarmonyLib;
 #if CLIENT
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 #endif
 
 namespace ARC;
@@ -242,23 +243,20 @@ internal static class ArcPatchServerRadio
 
 #if CLIENT
 /// <summary>
-/// SPEC 8.2: grey out the sliders, the automatic switch, and the heat-pulse
-/// buttons, show the automatic lever for appearance only, and display the
-/// "Controlled by ARC" label. The power button stays enabled (8.3).
+/// SPEC 8.2: draw a lock overlay on the reactor console while ARC is in
+/// automatic control, show the automatic lever and lamp for appearance,
+/// and leave the power button usable as the emergency shutdown (8.3).
+/// The fuel-rod inventory stays uncovered so rods can be reloaded.
 /// </summary>
 [HarmonyPatch(typeof(Reactor), "UpdateUIElementStates")]
 internal static class ArcPatchReactorUpdateUI
 {
     private static readonly FieldInfo? BoostUpField = AccessTools.Field(typeof(Reactor), "temperatureBoostUpButton");
     private static readonly FieldInfo? BoostDownField = AccessTools.Field(typeof(Reactor), "temperatureBoostDownButton");
-    private static readonly Dictionary<ushort, GUITextBlock> Labels = new();
-    private static readonly Dictionary<ushort, GUIButton> Overlays = new();
+    private static readonly Dictionary<ushort, GUICustomComponent> Overlays = new();
     private static readonly FieldInfo? AutoTempLightField = AccessTools.Field(typeof(Reactor), "autoTempLight");
-
-    private static void Postfix(Reactor __instance)
-    {
-        ApplyConsoleVisuals(__instance);
-    }
+    private static readonly FieldInfo? InventoryWindowField = AccessTools.Field(typeof(Reactor), "inventoryWindow");
+    private static readonly Color OverlayColor = new Color(40, 40, 40, 180);
 
     internal static void ApplyConsoleVisuals(Reactor reactor)
     {
@@ -347,65 +345,183 @@ internal static class ArcPatchReactorUpdateUI
         }
 
         ushort id = reactor.Item.ID;
-        if (!Overlays.TryGetValue(id, out GUIButton? overlay) || overlay.RectTransform.Parent == null)
+        if (!Overlays.TryGetValue(id, out GUICustomComponent? overlay) || overlay.RectTransform.Parent == null)
         {
-            Color dim = new Color(0, 0, 0, 150);
-            overlay = new GUIButton(new RectTransform(Vector2.One, frame.RectTransform, Anchor.Center), style: null)
+            overlay = new GUICustomComponent(
+                new RectTransform(Vector2.One, frame.RectTransform, Anchor.TopLeft, Pivot.TopLeft),
+                onDraw: DrawLockOverlay,
+                onUpdate: null)
             {
-                Color = dim,
-                HoverColor = dim,
-                SelectedColor = dim,
-                PressedColor = dim,
-                DisabledColor = dim,
-                CanBeFocused = true,
-                PlaySoundOnSelect = false,
+                CanBeFocused = false,
                 IgnoreLayoutGroups = true,
+                HoverCursor = CursorState.Default,
                 UserData = reactor
             };
-            overlay.OnClicked = OnOverlayClicked;
-            var label = new GUITextBlock(
-                new RectTransform(new Vector2(0.9f, 0.3f), overlay.RectTransform, Anchor.Center),
-                ArcTerminal.T("arc.console.locked"),
-                textColor: Color.Red,
-                font: GUIStyle.LargeFont,
-                textAlignment: Alignment.Center,
-                wrap: true)
-            {
-                CanBeFocused = false
-            };
-            Labels[id] = label;
             Overlays[id] = overlay;
         }
 
-        if (Labels.TryGetValue(id, out GUITextBlock? text))
+        overlay.Visible = locked;
+        if (!locked)
         {
-            text.Text = ArcTerminal.T("arc.console.locked");
-            text.TextColor = Color.Red;
-            text.Visible = locked;
+            overlay.CanBeFocused = false;
+            return;
         }
 
-        overlay.Visible = locked;
-        overlay.CanBeFocused = locked;
-        if (locked)
-        {
-            overlay.RectTransform.SetAsLastChild();
-        }
+        GUIComponent? inventory = InventoryWindowField?.GetValue(reactor) as GUIComponent;
+        Rectangle cover = ComputeCoverRect(frame, inventory);
+        FitOverlayRect(overlay, frame, cover);
+
+        Rectangle powerHole = PowerButtonHole(reactor);
+        Point mouse = new Point((int)PlayerInput.MousePosition.X, (int)PlayerInput.MousePosition.Y);
+        bool overPassThrough = (inventory != null && inventory.Rect.Contains(mouse))
+            || (powerHole.Width > 0 && powerHole.Contains(mouse));
+        overlay.CanBeFocused = !overPassThrough;
+        overlay.RectTransform.SetAsLastChild();
     }
 
-    private static bool OnOverlayClicked(GUIButton button, object userdata)
+    private static Rectangle ComputeCoverRect(GUIComponent frame, GUIComponent? inventory)
     {
-        // Swallow every click on the console. SPEC 8.3: the power button
-        // stays the emergency shutdown, so forward clicks that land on it.
-        if (userdata is Reactor reactor && reactor.PowerButton != null)
+        Rectangle cover = frame.Rect;
+        foreach (GUIComponent child in frame.GetAllChildren())
         {
-            GUIButton power = reactor.PowerButton;
-            if (power.Rect.Contains(PlayerInput.MousePosition) && power.OnClicked != null)
+            if (child == null || !child.Visible)
             {
-                return power.OnClicked(power, power.UserData);
+                continue;
+            }
+
+            if (inventory != null && (child == inventory || child.IsChildOf(inventory, recursive: true)))
+            {
+                continue;
+            }
+
+            cover = Rectangle.Union(cover, child.Rect);
+        }
+
+        // Never extend over the left-hand fuel-rod container.
+        if (inventory != null && inventory.Visible)
+        {
+            Rectangle inv = inventory.Rect;
+            if (cover.Intersects(inv) && inv.Right <= frame.Rect.X + (frame.Rect.Width / 3))
+            {
+                int newX = Math.Max(cover.X, inv.Right);
+                cover.Width = Math.Max(0, cover.Right - newX);
+                cover.X = newX;
             }
         }
 
-        return true;
+        return cover;
+    }
+
+    private static void FitOverlayRect(GUIComponent overlay, GUIComponent frame, Rectangle cover)
+    {
+        if (cover.Width < 1 || cover.Height < 1)
+        {
+            return;
+        }
+
+        RectTransform rt = overlay.RectTransform;
+        rt.Anchor = Anchor.TopLeft;
+        rt.Pivot = Pivot.TopLeft;
+        rt.RelativeSize = Vector2.Zero;
+        rt.RelativeOffset = Vector2.Zero;
+        rt.ScreenSpaceOffset = Point.Zero;
+        rt.NonScaledSize = new Point(cover.Width, cover.Height);
+        rt.AbsoluteOffset = new Point(cover.X - frame.Rect.X, cover.Y - frame.Rect.Y);
+        rt.MinSize = new Point(cover.Width, cover.Height);
+        rt.MaxSize = new Point(cover.Width, cover.Height);
+    }
+
+    private static Rectangle PowerButtonHole(Reactor reactor)
+    {
+        GUIButton? power = reactor.PowerButton;
+        if (power == null)
+        {
+            return Rectangle.Empty;
+        }
+
+        Rectangle hole = power.Rect;
+        // Include the decorative PowerButtonFrame so the whole visible
+        // control stays uncovered and receives clicks like vanilla.
+        if (power.Parent != null)
+        {
+            hole = Rectangle.Union(hole, power.Parent.Rect);
+        }
+
+        return hole;
+    }
+
+    private static void DrawLockOverlay(SpriteBatch spriteBatch, GUICustomComponent overlay)
+    {
+        if (!overlay.Visible)
+        {
+            return;
+        }
+
+        Reactor? reactor = overlay.UserData as Reactor;
+        Rectangle area = overlay.Rect;
+        Rectangle hole = reactor != null ? PowerButtonHole(reactor) : Rectangle.Empty;
+        DrawFilledMinus(spriteBatch, area, hole, OverlayColor);
+
+        string text = ArcTerminal.T("arc.console.locked");
+        GUIFont font = GUIStyle.LargeFont ?? GUIStyle.Font;
+        Vector2 size = font.MeasureString(text);
+        if (size.X < 1f)
+        {
+            size.X = 1f;
+        }
+
+        if (size.Y < 1f)
+        {
+            size.Y = 1f;
+        }
+
+        float scaleX = (area.Width * 0.85f) / size.X;
+        float scaleY = (area.Height * 0.28f) / size.Y;
+        float scale = Math.Min(scaleX, scaleY);
+        if (scale < 1.25f)
+        {
+            scale = 1.25f;
+        }
+
+        if (scale > 3f)
+        {
+            scale = 3f;
+        }
+
+        Vector2 pos = new Vector2(
+            area.X + (area.Width - size.X * scale) * 0.5f,
+            area.Y + (area.Height - size.Y * scale) * 0.5f);
+        font.DrawString(spriteBatch, text, pos, Color.Red, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+    }
+
+    private static void DrawFilledMinus(SpriteBatch spriteBatch, Rectangle area, Rectangle hole, Color color)
+    {
+        if (hole.Width <= 0 || hole.Height <= 0 || !area.Intersects(hole))
+        {
+            GUI.DrawRectangle(spriteBatch, area, color, isFilled: true);
+            return;
+        }
+
+        hole = Rectangle.Intersect(area, hole);
+        if (hole.Top > area.Top)
+        {
+            GUI.DrawRectangle(spriteBatch, new Rectangle(area.X, area.Y, area.Width, hole.Top - area.Top), color, isFilled: true);
+        }
+
+        if (hole.Bottom < area.Bottom)
+        {
+            GUI.DrawRectangle(spriteBatch, new Rectangle(area.X, hole.Bottom, area.Width, area.Bottom - hole.Bottom), color, isFilled: true);
+        }
+
+        if (hole.Left > area.Left)
+        {
+            GUI.DrawRectangle(spriteBatch, new Rectangle(area.X, hole.Top, hole.Left - area.X, hole.Height), color, isFilled: true);
+        }
+
+        if (hole.Right < area.Right)
+        {
+            GUI.DrawRectangle(spriteBatch, new Rectangle(hole.Right, hole.Top, area.Right - hole.Right, hole.Height), color, isFilled: true);
+        }
     }
 }
 

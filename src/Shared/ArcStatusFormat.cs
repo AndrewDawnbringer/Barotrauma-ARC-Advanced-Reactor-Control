@@ -14,6 +14,9 @@ namespace ARC;
 internal static class ArcStatusFormat
 {
     internal const int MaxLineLength = 200;
+    internal const int PreferredMaxLines = 50;
+    internal const int MinTableWidth = 24;
+    internal const int DefaultPrefixLength = 5;
 
     // U+2016 DOUBLE VERTICAL LINE — the game's RichString color tag.
     private const string TagOpen = "\u2016color:";
@@ -115,8 +118,13 @@ internal static class ArcStatusFormat
         }
     }
 
-    internal static string AsciiTable(string? title, string[] headers, IReadOnlyList<string[]> rows)
+    internal static string AsciiTable(string? title, string[] headers, IReadOnlyList<string[]> rows, int maxWidth = MaxLineLength)
     {
+        if (maxWidth < MinTableWidth)
+        {
+            return CompactTable(title, headers, rows, Math.Max(1, maxWidth));
+        }
+
         int cols = headers.Length;
         int[] widths = new int[cols];
         for (int c = 0; c < cols; c++)
@@ -135,11 +143,17 @@ internal static class ArcStatusFormat
             }
         }
 
+        ShrinkWidths(widths, maxWidth);
+        if (TableWidth(widths) > maxWidth)
+        {
+            return CompactTable(title, headers, rows, maxWidth);
+        }
+
         string rule = BuildRule(widths);
         var sb = new StringBuilder();
         if (!string.IsNullOrEmpty(title))
         {
-            sb.AppendLine(Header(title));
+            sb.AppendLine(Fit(Header(title), maxWidth));
         }
 
         sb.AppendLine(rule);
@@ -153,6 +167,210 @@ internal static class ArcStatusFormat
         sb.Append(rule);
         return sb.ToString();
     }
+
+    internal static int TableWidth(int[] widths)
+    {
+        int total = 1;
+        for (int i = 0; i < widths.Length; i++)
+        {
+            total += widths[i] + 3;
+        }
+
+        return total;
+    }
+
+    internal static void ShrinkWidths(int[] widths, int maxWidth)
+    {
+        const int minCol = 3;
+        while (TableWidth(widths) > maxWidth)
+        {
+            int widest = 0;
+            for (int i = 1; i < widths.Length; i++)
+            {
+                if (widths[i] > widths[widest])
+                {
+                    widest = i;
+                }
+            }
+
+            if (widths[widest] <= minCol)
+            {
+                break;
+            }
+
+            widths[widest]--;
+        }
+    }
+
+    internal static string CompactTable(string? title, string[] headers, IReadOnlyList<string[]> rows, int maxWidth)
+    {
+        var sb = new StringBuilder();
+        if (!string.IsNullOrEmpty(title))
+        {
+            sb.AppendLine(Fit(Header(title), maxWidth));
+        }
+
+        int labelWidth = 0;
+        foreach (string[] row in rows)
+        {
+            if (row.Length > 0 && row[0].Length > labelWidth)
+            {
+                labelWidth = row[0].Length;
+            }
+        }
+
+        if (headers.Length > 0 && headers[0].Length > labelWidth)
+        {
+            labelWidth = headers[0].Length;
+        }
+
+        foreach (string[] row in rows)
+        {
+            string label = row.Length > 0 ? row[0] : "";
+            string value = row.Length > 1 ? string.Join(" ", row, 1, row.Length - 1) : "";
+            sb.AppendLine(Fit(LabelLine(label, value, labelWidth), maxWidth));
+        }
+
+        return sb.ToString().TrimEnd('\r', '\n');
+    }
+
+    internal static string Fit(string line, int maxWidth)
+    {
+        if (maxWidth <= 0)
+        {
+            return "";
+        }
+
+        return line.Length <= maxWidth ? line : line.Substring(0, maxWidth);
+    }
+
+    /// <summary>
+    /// A ruler so the in-game terminal width (wrap / clip) can be read off
+    /// the screen. Lines are exactly N characters of our text; the Terminal
+    /// still prefixes each displayed line with LineStartSymbol (ARC&gt; ).
+    /// </summary>
+    internal static string WidthRuler(int computedWidth, int hardCap, int prefixLength)
+    {
+        int span = Math.Min(hardCap, Math.Max(computedWidth + 10, 60));
+        var sb = new StringBuilder();
+        sb.AppendLine(Header("Width test"));
+        sb.AppendLine(Fit(
+            "Computed max=" + computedWidth + " chars (prefix " + prefixLength + ", hard cap " + hardCap + ").",
+            hardCap));
+        sb.AppendLine("The terminal prefixes every line. Columns are numbered every 10.");
+        sb.AppendLine(BuildTensLine(span));
+        sb.AppendLine(BuildOnesLine(span));
+
+        int[] lengths = { 20, 30, 40, 50, 60, 70, 80, 90, 100, 120, 140, 160, 180, 200 };
+        bool wroteComputed = false;
+        foreach (int len in lengths)
+        {
+            if (len > span)
+            {
+                continue;
+            }
+
+            if (!wroteComputed && computedWidth < len && computedWidth % 10 != 0)
+            {
+                sb.AppendLine(BuildCountedLine(computedWidth));
+                wroteComputed = true;
+            }
+
+            sb.AppendLine(BuildCountedLine(len));
+            if (len == computedWidth)
+            {
+                wroteComputed = true;
+            }
+        }
+
+        if (!wroteComputed && computedWidth > 0 && computedWidth <= hardCap)
+        {
+            sb.AppendLine(BuildCountedLine(computedWidth));
+        }
+
+        return sb.ToString().TrimEnd();
+    }
+
+    internal static string BuildTensLine(int span)
+    {
+        var chars = new char[span];
+        for (int i = 0; i < span; i++)
+        {
+            chars[i] = ' ';
+        }
+
+        for (int col = 10; col <= span; col += 10)
+        {
+            string label = (col / 10).ToString();
+            int start = col - label.Length;
+            if (start < 0)
+            {
+                start = 0;
+            }
+
+            for (int i = 0; i < label.Length && start + i < span; i++)
+            {
+                chars[start + i] = label[i];
+            }
+        }
+
+        return new string(chars);
+    }
+
+    internal static string BuildOnesLine(int span)
+    {
+        var chars = new char[span];
+        for (int i = 0; i < span; i++)
+        {
+            chars[i] = (char)('0' + ((i + 1) % 10));
+        }
+
+        return new string(chars);
+    }
+
+    /// <summary>
+    /// A line of exactly <paramref name="length"/> characters (0-9 repeating).
+    /// </summary>
+    internal static string BuildCountedLine(int length)
+    {
+        if (length <= 0)
+        {
+            return "";
+        }
+
+        var chars = new char[length];
+        for (int i = 0; i < length; i++)
+        {
+            chars[i] = (char)('0' + ((i + 1) % 10));
+        }
+
+        return new string(chars);
+    }
+
+    internal static int CountLines(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return 0;
+        }
+
+        int count = 1;
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '\n')
+            {
+                count++;
+            }
+        }
+
+        if (text.EndsWith("\n", StringComparison.Ordinal))
+        {
+            count--;
+        }
+
+        return count;
+    }
+
 
     private static string BuildRule(int[] widths)
     {
@@ -174,6 +392,11 @@ internal static class ArcStatusFormat
         for (int i = 0; i < widths.Length; i++)
         {
             string cell = i < cells.Length ? cells[i] : "";
+            if (cell.Length > widths[i])
+            {
+                cell = cell.Substring(0, widths[i]);
+            }
+
             sb.Append(' ');
             sb.Append(cell.PadRight(widths[i]));
             sb.Append(' ');
@@ -187,17 +410,17 @@ internal static class ArcStatusFormat
     /// A fixed alignment sample so the monospace font can be judged even
     /// when no reactor is wired. Includes narrow and wide glyphs.
     /// </summary>
-    internal static string AlignmentTest()
+    internal static string AlignmentTest(int maxWidth = MaxLineLength)
     {
         var sb = new StringBuilder();
-        sb.AppendLine(Header(ArcTerminal.T("arc.tabletest.title")));
-        sb.AppendLine(Separator());
-        sb.AppendLine(ArcTerminal.T("arc.tabletest.note"));
+        sb.AppendLine(Fit(Header(ArcTerminal.T("arc.tabletest.title")), maxWidth));
+        sb.AppendLine(Fit(Separator(), maxWidth));
+        sb.AppendLine(Fit(ArcTerminal.T("arc.tabletest.note"), maxWidth));
         AppendBlank(sb);
-        sb.AppendLine("11111111112222222222333333333344444444445555555555");
-        sb.AppendLine("12345678901234567890123456789012345678901234567890");
-        sb.AppendLine("iiiiiiiiiiIIIIIIIIII WWWWWWWWWW 0000000000");
-        sb.AppendLine("..........---------- ========== ##########");
+        sb.AppendLine(Fit("11111111112222222222333333333344444444445555555555", maxWidth));
+        sb.AppendLine(Fit("12345678901234567890123456789012345678901234567890", maxWidth));
+        sb.AppendLine(Fit("iiiiiiiiiiIIIIIIIIII WWWWWWWWWW 0000000000", maxWidth));
+        sb.AppendLine(Fit("..........---------- ========== ##########", maxWidth));
         AppendBlank(sb);
         sb.Append(AsciiTable(
             null,
@@ -208,7 +431,8 @@ internal static class ArcStatusFormat
                 new[] { "Hello", "World", "42", "latin" },
                 new[] { "Hasadas", "Homerseklet", "48", "no accents" },
                 new[] { "R1 OK", "100%", "0", "rod sample" }
-            }));
+            },
+            maxWidth));
         return sb.ToString();
     }
 

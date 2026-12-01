@@ -46,7 +46,7 @@ Line endings are left unchanged on purpose (`.gitattributes`: `* -text`, `core.a
 
 ## Commands
 
-On the terminal, type unprefixed commands (`help`, `status`, `on`, `table`, `tabletest`). On the radio, the `arc` prefix is required (`arc status`). `status` is the default layout; `table` / `tabletest` print ASCII tables so the monospaced font can be judged. See SPEC section 6 for the full list.
+On the terminal, type unprefixed commands (`help`, `status`, `on`, `table`, `tabletest`). On the radio, the `arc` prefix is required (`arc status`). `status` is the default layout; `table` prints an ASCII table fitted to the terminal's measured width; `tabletest` adds a width ruler so wrap/clip can be judged, plus a monospaced alignment sample. See SPEC section 6 for the full list.
 
 ## Why is this repository public?
 

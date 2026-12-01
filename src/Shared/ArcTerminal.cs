@@ -59,6 +59,8 @@ public partial class ArcTerminal : Powered
     private ItemComponent? _terminal;
     private readonly ArcHistoryCursor _historyCursor = new();
     private int _historySeen;
+    private int _cachedTableWidth;
+    private bool _loggedTableWidth;
 
 
     public ArcTerminal(Item item, ContentXElement element)
@@ -93,6 +95,7 @@ public partial class ArcTerminal : Powered
             UpdateFeatures(deltaTime);
             UpdateControl(deltaTime);
         }
+        LogTableWidthIfNeeded();
         UpdateStatusLamps();
     }
 
@@ -539,6 +542,161 @@ public partial class ArcTerminal : Powered
             // Cosmetic only.
         }
     }
+
+    internal const string DefaultLineStartSymbol = "ARC> ";
+
+    internal int GetLineStartSymbolLength()
+    {
+        _terminal ??= FindTerminalComponent(Item);
+        if (_terminal != null)
+        {
+            if (_terminal.GetType().GetProperty("LineStartSymbol")?.GetValue(_terminal) is string prefix && prefix.Length > 0)
+            {
+                return prefix.Length;
+            }
+        }
+
+        return DefaultLineStartSymbol.Length;
+    }
+
+    internal int GetTableLineWidth()
+    {
+        int width = MeasureTableLineWidth(out string detail);
+        if (!_loggedTableWidth || width != _cachedTableWidth)
+        {
+            DebugLog("Terminal table width: " + width + " characters. " + detail);
+            _loggedTableWidth = true;
+            _cachedTableWidth = width;
+        }
+
+        return width;
+    }
+
+    private void LogTableWidthIfNeeded()
+    {
+#if CLIENT
+        if (_loggedTableWidth)
+        {
+            return;
+        }
+
+        _terminal ??= FindTerminalComponent(Item);
+        if (_terminal == null)
+        {
+            return;
+        }
+
+        // Measure once the terminal GUI exists so F3 has the value
+        // even if table / tabletest has not been run yet.
+        object? historyBox = AccessTools.Field(_terminal.GetType(), "historyBox")?.GetValue(_terminal);
+        if (historyBox == null)
+        {
+            return;
+        }
+
+        GetTableLineWidth();
+#endif
+    }
+
+    private int MeasureTableLineWidth(out string detail)
+    {
+        int prefix = GetLineStartSymbolLength();
+        int fallback = Math.Max(1, ArcStatusFormat.MaxLineLength - prefix);
+#if CLIENT
+        if (TryMeasureTerminalTextArea(out float areaPx, out float glyphPx, out string source))
+        {
+            int columns = glyphPx > 0.1f ? (int)Math.Floor(areaPx / glyphPx) : 0;
+            int width = columns - prefix;
+            if (width > ArcStatusFormat.MaxLineLength)
+            {
+                width = ArcStatusFormat.MaxLineLength;
+            }
+
+            if (width < 1)
+            {
+                width = 1;
+            }
+
+            detail = "text area " + areaPx.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+                + " px, glyph " + glyphPx.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)
+                + " px, columns " + columns.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + " (" + source + "), prefix " + prefix.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + " chars, hard cap " + ArcStatusFormat.MaxLineLength.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + ".";
+            return width;
+        }
+
+        detail = "GUI measure unavailable, fallback " + fallback.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " (hard cap " + ArcStatusFormat.MaxLineLength.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " minus prefix " + prefix.ToString(System.Globalization.CultureInfo.InvariantCulture) + ").";
+        return fallback;
+#else
+        detail = "server fallback " + fallback.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " (hard cap " + ArcStatusFormat.MaxLineLength.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " minus prefix " + prefix.ToString(System.Globalization.CultureInfo.InvariantCulture) + ").";
+        return fallback;
+#endif
+    }
+
+#if CLIENT
+    private bool TryMeasureTerminalTextArea(out float areaPx, out float glyphPx, out string source)
+    {
+        areaPx = 0f;
+        glyphPx = 0f;
+        source = "";
+        _terminal ??= FindTerminalComponent(Item);
+        if (_terminal == null)
+        {
+            return false;
+        }
+
+        GUIFont font = GUIStyle.MonospacedFont ?? GUIStyle.Font;
+        if (font == null)
+        {
+            return false;
+        }
+
+        const string Sample = "0123456789";
+        Vector2 measured = font.MeasureString(Sample);
+        if (measured.X <= 0.1f)
+        {
+            return false;
+        }
+
+        glyphPx = measured.X / Sample.Length;
+
+        object? historyBox = AccessTools.Field(_terminal.GetType(), "historyBox")?.GetValue(_terminal);
+        object? content = historyBox?.GetType().GetProperty("Content")?.GetValue(historyBox);
+        if (content is GUIComponent box && box.Rect.Width > 1)
+        {
+            float width = box.Rect.Width;
+            foreach (GUIComponent child in box.Children)
+            {
+                if (child is GUITextBlock block && block.Rect.Width > 1)
+                {
+                    float pad = block.Padding.X + block.Padding.Z;
+                    width = block.Rect.Width - pad;
+                    source = "history line rect";
+                    areaPx = width;
+                    return areaPx > 1f;
+                }
+            }
+
+            areaPx = width;
+            source = "historyBox.Content";
+            return true;
+        }
+
+        if (_terminal.GuiFrame != null && _terminal.GuiFrame.Rect.Width > 1)
+        {
+            areaPx = _terminal.GuiFrame.Rect.Width * 0.9f;
+            source = "GuiFrame fallback";
+            return true;
+        }
+
+        return false;
+    }
+#endif
 
     internal void WriteLine(string text)
     {

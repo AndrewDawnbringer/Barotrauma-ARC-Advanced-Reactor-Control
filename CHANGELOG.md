@@ -5,6 +5,13 @@ Entry format:
 Version: X.Y.Z
 – change
 
+Version: 0.0.5
+
+– The lock overlay is always drawn while ARC is on and in automatic mode, not only when the cursor hovers the console. The 0.0.4 overlay was an unstyled GUIButton (style: null). A GUIButton does not draw its own background; it relies on a styled inner frame, so the dim fill and the label only showed up in the hover state, and then only as a partial rectangle over the gauges. The overlay is now a GUICustomComponent that fills a semi-transparent grey rectangle every frame, recomputes its rect from the GuiFrame plus visible children after layout, and is drawn last so it covers the whole console including the right-hand load/output graph. The "Controlled by ARC" text is larger and centred on that full rect.
+– Clicks on the POWER button are no longer swallowed. The overlay carves the power button (and its frame) out of both the draw and the hit-test area, so the button works like vanilla as the emergency shutdown (8.3). Click-forwarding from 0.0.4 is removed. The ServerEventRead save/restore patch is unchanged.
+– The left-hand fuel-rod container (inventory slots) is excluded from the overlay rect, so rods can still be reloaded while ARC is in auto.
+– `tabletest` now prints a width ruler (columns numbered every 10, plus exact-length lines and a line-count marker). The plugin measures the terminal history text area against the monospaced font glyph width, subtracts the `ARC> ` prefix, caps at 200 characters, logs the computed width to F3 once, and builds `table` (and the `tabletest` sample) to that width, shrinking or truncating columns. If the measured width is below 24 characters, a compact "label : value" form is used. status/table/tabletest log a warning to F3 if they go over 50 lines (history cap is 60).
+
 Version: 0.0.4
 
 – After `table` (or any output long enough to fill the Terminal's 60-line history), later commands were echoed but got no reply, and the lock visuals stopped appearing because they depend on those commands. The cause was not rich-text parsing of `|` `+` `-` or `‖`. Vanilla `ShowOnDisplay` trims `messageHistory` from the front at 60 lines; the poller then set its cursor to `history.Count` (still 60), so the next command sat at index 59 and was never seen. The poller now fingerprints the history, aligns a snapshot to detect how many front lines were trimmed, and only reads the new lines. `WriteLine` and welcome recording call the same sync. `table` and `tabletest` are safe.

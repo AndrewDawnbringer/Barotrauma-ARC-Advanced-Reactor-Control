@@ -126,9 +126,9 @@ Input names end in `_in` because pin names must be unique on an item, and ARC ha
 
 1) `ArcTerminal` derives from `Powered`, with `powerconsumption` of 50 kW, and has a `power_in` input [verified, `ARC-ITEM-DESIGN.md` 3.1].
 2) It is considered powered when `HasPower` is true, meaning voltage has reached `MinVoltage` (0.5 by default). With `power_in` unwired, voltage is 0.
-3) If the terminal **loses power** while ARC is on (`arc on`) and is controlling a reactor, the controlled reactors go into a **safe cold shutdown** (`PowerOn` off, setpoints 0), the console **stays locked**, and ARC **does not hand the reactor back** to manual control. This is the same behaviour as when the terminal is broken (4.8). The display is dark. Heat protection still applies wherever it can. A **Harmony patch** is required so the reactor stays off and the console stays locked while ARC has no power. The server-side plugin enforces this even when the item has no `HasPower` value.
-4) When power returns, the reactor **does not restart on its own**. Restart with `arc restart`, under the 45 °C rule (9.4). If `arc autorestart` is on, it may also restart on its own after cooling [proposal].
-5) This is not the same as `arc off`: the master switch still unlocks the console (8.5).
+3) If the terminal **loses power** while ARC is on (`on`) and is in **automatic** control of a reactor, the controlled reactors go into a **safe cold shutdown** (`PowerOn` off, setpoints 0). The console lock stays only while auto mode is still set; `off` or `manual` release it (8.1, 8.5). A warning is written to the terminal and the F3 console. Heat protection still applies wherever it can. The vanilla Terminal component is not `Powered` and has no voltage gate on input or display; ARC keeps the display and the input usable without power for a minimal command set (`on`, `off`, `help`, and PIN/login). Other commands reply "no power" in the client language. In **manual** mode a power loss does not lock the console: the crew can still use the vanilla sliders, and ARC's protections still apply (7.5).
+4) When power returns, the reactor **does not restart on its own** unless `autorestart` is on (the default) and the reactor is below 45 °C (9.4). Otherwise restart with `restart`, under the same 45 °C rule.
+5) This is not the same as `off`: the master switch always unlocks the console (8.5), including while the terminal has no power.
 
 ### 4.4 Mirror wiring (reactor signals and control wires)
 
@@ -216,11 +216,11 @@ The tiers apply to the terminal's own condition (`Condition`), not the reactor's
 
 #### 4.8.2 Unpowered and broken
 
-When ARC is on and in control of a reactor, the two cases are **the same** for shutdown and lock: safe cold shutdown, the console stays locked, and the reactor is not handed back to manual control. Heat protection still applies wherever it can. Both need a Harmony patch (4.3, 8.5). They differ in how they recover and in what the display shows.
+When ARC is on and in **automatic** control of a reactor, both cases trigger a safe cold shutdown. The console lock stays only while auto mode and the master switch are still on; `off` or `manual` release it immediately (8.1, 8.5). Heat protection still applies wherever it can. They differ in how they recover and in what the display shows.
 
-1) **No power** (`arc on`, in control, the terminal is not broken): the display is dark. When power returns, the reactor does not restart on its own: `arc restart` is required, under the 45 °C rule. If `arc autorestart` is on, it may also restart on its own after cooling [proposal].
-2) **Broken terminal** (0%): if it has power, the display shows the broken state and that a repair is needed; if it has no power, the display is dark, but the shutdown and lock still hold. A quick screwdriver repair restores it; a separate `arc restart` is not required. If there is still no power after the repair, the unpowered rule in (1) applies.
-3) `arc off` (the master switch) still unlocks the console independently of this (8.5).
+1) **No power** (`on`, in automatic control, the terminal is not broken): the terminal stays usable for `on`, `off`, `help`, and PIN/login; other commands reply "no power". When power returns, the reactor does not restart on its own unless `autorestart` is on (the default) and the temperature is below 45 °C; otherwise `restart` is required, under the same rule.
+2) **Broken terminal** (0%): if it has power, the display shows the broken state and that a repair is needed. A quick screwdriver repair restores it; a separate `restart` is not required. If there is still no power after the repair, the unpowered rule in (1) applies. A broken terminal does not by itself keep a lock if ARC is in manual mode or off.
+3) `off` (the master switch) always unlocks the console independently of this (8.5).
 
 ## 5. Access
 
@@ -285,7 +285,7 @@ The table shows the terminal form. On the radio, put `arc` in front of each comm
 | `turbine <0-100>` | Manual mode: turbine-output setpoint. Error in automatic mode. | |
 | `limit <kW>` / `limit off` | Upper cap on the combined output of the reactors (7.6). Replaces the old `arc output`. | off |
 | `hp on\|off` | Heat protection on/off (9.2). | on |
-| `autorestart on\|off` | Automatic restart after a protection shutdown, once the reactor has cooled (9.4). | off |
+| `autorestart on\|off` | Automatic restart after a protection shutdown, once the reactor has cooled (9.4). | on |
 | `restart` | Clears the protection lock, an emergency shutdown, or a cold shutdown after power loss, and restarts, but only below 45 °C (9.4). | |
 | `fuelwarn <1-50>` | Fuel-warning threshold, per rod, in percent (section 10). | 5% |
 | `cond <0-100>` / `cond off` | Reactor-condition warning threshold, in percent (9.6). | 30% |
@@ -400,15 +400,15 @@ Fission setpoint_i = 50 * (TurbineOutput_i + T*) / F_i + 0.5 * 50 * (T* - Temper
 
 ### 8.1 When
 
-**Only in automatic mode** (and only if ARC is on, has power, and has a wired reactor). In manual mode the console is free.
+**Only in automatic mode**, and only if ARC is on (`on`) and this terminal owns the reactor. In manual mode the console is free: the crew sets the reactor with the vanilla sliders or with terminal commands, and ARC's protections still apply (7.5). The master switch `off` **always** releases the lock, even if auto mode is set or was set, and even if the terminal has no power (master off prevents auto anyway).
 
-**Exception:** if the terminal is broken (0%, 4.8), or loses power while ARC is on and in control of a reactor (4.3), the console of the controlled reactors **stays locked**, regardless of the mode setting. The crew may not take over the reactor by hand until ARC is repaired, or until power returns and `arc restart` (or automatic restart, 9.4) has run.
+If ARC is still on and in automatic mode when power is lost or the terminal is broken, the lock may remain until `off` (or `manual`, once that command is available). Power loss or a broken terminal does **not** keep or apply the lock in manual mode. If a Harmony patch fails, the lock is not applied (19.1): vanilla controls are restored, and a warning is written to the terminal and F3.
 
 ### 8.2 How [verified, `ARC-DOCK-IDCARD.md` 3.]
 
 1) **Server-side overwrite**: every frame, ARC rewrites `AutoTemp = off`, `PowerOn`, and the two setpoints. Any change made by hand or by a bot is lost within one frame.
 2) **Rejecting console events in multiplayer**: a Harmony patch on `Reactor.ServerEventRead` that saves, then restores, the state (setpoints, `AutoTemp`, `PowerOn`, heat pulse, last user). The patch must not skip the original method, or the message will not be read through and the network data will desync.
-3) **Lock overlay**: client-side patches on `Reactor.UpdateUIElementStates`, `UpdateHUDComponentSpecific`, and `Reactor.Update`. While locked, a semi-transparent grey overlay is drawn every frame over the whole reactor console (the `GuiFrame` plus visible children after layout, including the load/output graph). A larger `arc.console.locked` label is centred on that full rect. The overlay swallows mouse clicks so the vanilla sliders and AutoTemp lever cannot be used. The POWER button, the small POWER led next to it, and the top-right "?" help button are carved out of both the draw and the hit-test area (soft, blended edges) so the power button remains the emergency shutdown (8.3) and the help button stays usable. The left-hand fuel-rod inventory is left uncovered so rods can be reloaded. The overlay uses a light soft dim with rounded faded edges, a smaller outlined "Controlled by ARC" label, and a live ASCII status line (AUTO and the 50 C target). The overlay does not cover the ARC terminal or the usual way to close the console (deselect). The sliders, the automatic switch, and the heat-pulse buttons stay disabled underneath as a backstop. The overlay is removed when the console is unlocked.
+3) **Lock overlay**: client-side patches on `Reactor.UpdateUIElementStates`, `UpdateHUDComponentSpecific`, and `Reactor.Update`. While locked, a semi-transparent grey overlay is drawn every frame over the whole reactor console (the `GuiFrame` plus visible children after layout, including the load/output graph). A larger `arc.console.locked` label is centred on that full rect. The overlay swallows mouse clicks so the vanilla sliders and AutoTemp lever cannot be used. The POWER button, the small POWER led next to it, the top-right "?" help button, the top-centre 6-dot drag handle, and the top-left settings cogwheel are carved out of both the draw and the hit-test area (soft, blended edges) so the power button remains the emergency shutdown (8.3) and the vanilla HUD chrome stays usable. The left-hand fuel-rod inventory is left uncovered so rods can be reloaded. The overlay uses a light soft dim with rounded faded edges. The "Controlled by ARC" label and the live ASCII status line (AUTO and the 50 C target) sit on a dark semi-transparent rounded plaque with a thin border: the title is a light soft white, and the second line is smaller and dimmer. The overlay does not cover the ARC terminal or the usual way to close the console (deselect). The sliders, the automatic switch, and the heat-pulse buttons stay disabled underneath as a backstop. The overlay is removed when the console is unlocked.
 4) **The lever and the Automatic-control lamp are shown for appearance only**: the console's automatic/manual switch looks like it is in automatic, and the yellow indicator lamp next to it is lit, while vanilla `AutoTemp` is actually off so ARC can write setpoints.
 5) **Bots**: see 8.6. Control is blocked while locked by a patch on `ReactorBase.CrewAIOperate`. Fuel-rod changes remain allowed while locked.
 6) The console container (fuel rods) can still be used while locked.
@@ -426,9 +426,7 @@ Fission setpoint_i = 50 * (TurbineOutput_i + T*) / F_i + 0.5 * 50 * (T* - Temper
 
 ### 8.5 Safe unlock
 
-The console lock is cleared **immediately** if ARC is turned off (`arc off`), loses its reactor wiring, or switches to manual mode, so the crew can take over the reactor. `arc off` (the master switch) still unlocks the console.
-
-**Exception:** if the terminal is broken (0%, 4.8), or loses power while ARC is on and in control of a reactor (4.3), the console **does not** unlock, and the reactors stay in cold shutdown. Power loss **does not** unlock the console. A Harmony patch is required so the reactor stays off and the console stays locked while ARC is broken or has no power (section 3, 4.8.2).
+The console lock is cleared **immediately** if ARC is turned off (`off`), loses its reactor wiring, or switches to manual mode, so the crew can take over the reactor. `off` always unlocks the console, including while the terminal has no power. Manual mode never locks the console, including after a later power loss. If ARC remains on and in automatic mode during a blackout, the lock may stay until `off`.
 
 ### 8.6 Bots (Endy's decision)
 
@@ -474,7 +472,7 @@ Heat protection still works at the terminal's lowest condition, and stays availa
 
 1) After a trip, an emergency shutdown (8.3), or power loss (4.3), the reactor does not restart on its own. ARC stays on and waits for `arc restart` (or automatic restart, if that is enabled).
 2) `arc restart`: clears the lock and restarts, **but only if temperature is below 45 °C**. At a higher temperature the reply says to wait.
-3) `arc autorestart on`: after cooling, ARC restarts on its own, **also only below 45 °C**. **Off** by default. After power loss, once power has returned, automatic restart may work the same way [proposal].
+3) `autorestart on`: after cooling, ARC restarts on its own, **also only below 45 °C**. **On** by default. After power loss, once power has returned, automatic restart works the same way, still only below 45 °C.
 
 ### 9.5 What protection cannot do
 
@@ -636,7 +634,7 @@ In the official item the plugin sets each lamp's `LightComponent.IsOn`. The lamp
 
 ### 14.3 Log
 
-`arc log [n]`: the most recent events (protection trip, restart, docking, alarm, lockdown, failed PIN). At most 50 events per terminal. They are also written to the server log, without the PIN.
+`log [n]` (radio: `arc log [n]`): the most recent interventions and events (protection trip, power loss, restart, docking, alarm, lockdown, failed PIN), each prefixed with the in-round game time (for example `12:04 SCRAM: temperature 83 C`). The default is the last 10 events. At most 50 events are kept per terminal, and printed lines are fitted to the terminal width. They are also written to the server log, without the PIN.
 
 ### 14.4 Texts and languages
 
@@ -677,7 +675,7 @@ In the official item the plugin sets each lamp's `LightComponent.IsOn`. The lamp
 1) **The plugin is required on both the client and the server** (the custom component type is needed on both sides, and console locking, the lock overlay, and language assembly are client-side).
 2) Control, protections, batteries, and locks are decided only on the server. A client never writes to the reactor [verified, `ARC-ITEM-DESIGN.md` Q4].
 3) A typed command is sent from the client as a custom network event. The server rechecks access, the card, and the PIN, then sends the reply back as a text key and parameters.
-4) ARC's own state (mode, lock, alarm) is synced from server to client, so the lock overlay and the display match on every client.
+4) ARC's own state (master switch, mode, autorestart, protection lock, and which reactors this terminal owns) is synced from the server to clients with `IServerSerializable` (`CreateServerEvent` on change and about every two seconds). The server remains authoritative: clients do not write lock or reactor state. The lock overlay and disabled sliders on remote clients follow that snapshot. Reactor setpoint authority in multiplayer is unchanged: the existing `Reactor.ServerEventRead` save/restore patch still runs. Limits: this is a straightforward snapshot, not a full mid-round-sync hook; a late joiner should receive the state within about two seconds. It has not been verified in a live multiplayer session.
 5) Signals are simulated on both sides, so output-pin values on the client may be approximate. Anything that changes game state is decided on the server.
 6) The plugin is two separate DLLs (client and server), because server-only calls (`CreateServerEvent`) exist only in the server program.
 
@@ -693,7 +691,7 @@ In the official item the plugin sets each lamp's `LightComponent.IsOn`. The lamp
 
 | # | Test | Expected result |
 |---|---|---|
-| 1 | Terminal without power (`arc on`, in control) | Dark display, cold shutdown, console stays locked, heat protection still applies wherever it can. When power returns there is no automatic start; `arc restart` is required (45 °C), unless `arc autorestart` is on [proposal]. `arc off` still unlocks the console. |
+| 1 | Terminal without power (`on`, in automatic control) | Cold shutdown, a power-loss warning on the terminal and F3, lock stays only while auto is still set, heat protection still applies wherever it can. The terminal still accepts `on`, `off`, `help`, and PIN/login; other commands reply "no power". When power returns there is no automatic start unless `autorestart` is on (the default) and the reactor is below 45 °C; otherwise `restart` is required. `off` always unlocks the console. In manual mode there is no lock. |
 | 2 | A missing wire (each of the 10 in turn) | The display and `arc status` name it exactly, and there is no control. |
 | 3 | Automatic mode, load steps | Temperature around 47 to 53 °C, voltage around 1. |
 | 4 | Two reactors (5000 + 3000 kW) | The same turbine percentage, proportional split. |

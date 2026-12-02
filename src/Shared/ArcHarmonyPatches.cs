@@ -24,6 +24,9 @@ internal static class ArcHarmony
     internal const string HarmonyId = "com.andrewdawnbringer.arc";
 
     private static Harmony? _harmony;
+    internal static bool LockDisabled { get; private set; }
+    internal static string FailedPatchNames { get; private set; } = "";
+    private static bool _lockDisabledWarned;
 
     internal static void Patch()
     {
@@ -47,9 +50,27 @@ internal static class ArcHarmony
             }
             catch (System.Exception ex)
             {
+                LockDisabled = true;
+                FailedPatchNames = string.IsNullOrEmpty(FailedPatchNames)
+                    ? type.Name
+                    : FailedPatchNames + ", " + type.Name;
                 ArcTerminal.DebugLog("PATCH FAILED  " + type.Name + ": " + ex.GetType().Name + ": " + ex.Message);
+                ArcTerminal.DebugLog("ARC compatibility: patch " + type.Name + " failed, lock disabled");
             }
         }
+    }
+
+    internal static void WarnLockDisabled(ArcTerminal terminal)
+    {
+        if (!LockDisabled || _lockDisabledWarned || terminal == null)
+        {
+            return;
+        }
+
+        _lockDisabledWarned = true;
+        string msg = ArcTerminal.T("arc.warn.patchfailed", ("patch", FailedPatchNames));
+        terminal.WriteLine(msg);
+        ArcTerminal.DebugLog(msg);
     }
 
     internal static void Unpatch()
@@ -258,9 +279,11 @@ internal static class ArcPatchReactorUpdateUI
     private static readonly FieldInfo? InventoryWindowField = AccessTools.Field(typeof(Reactor), "inventoryWindow");
     private static readonly FieldInfo? PowerLightField = AccessTools.Field(typeof(Reactor), "powerLight");
     private static readonly Color OverlayColor = new Color(88, 90, 96, 105);
-    private static readonly Color OverlayTitleColor = new Color(210, 80, 80);
-    private static readonly Color OverlayTitleOutline = new Color(0, 0, 0, 180);
-    private static readonly Color OverlayStateColor = new Color(225, 225, 225);
+    private static readonly Color OverlayTitleColor = new Color(245, 236, 220);
+    private static readonly Color OverlayTitleOutline = new Color(0, 0, 0, 120);
+    private static readonly Color OverlayStateColor = new Color(210, 186, 150, 200);
+    private static readonly Color OverlayPlaqueFill = new Color(18, 14, 16, 210);
+    private static readonly Color OverlayPlaqueBorder = new Color(210, 190, 160, 180);
 
     internal static void ApplyConsoleVisuals(Reactor reactor)
     {
@@ -453,7 +476,46 @@ internal static class ArcPatchReactorUpdateUI
             holes.Add(PadRect(help.Rect, 2));
         }
 
+        AddChromeHoles(frame, holes);
         return holes;
+    }
+
+    private static void AddChromeHoles(GUIComponent? root, List<Rectangle> holes)
+    {
+        if (root == null)
+        {
+            return;
+        }
+
+        foreach (GUIComponent child in Walk(root))
+        {
+            if (!child.Visible)
+            {
+                continue;
+            }
+
+            string style = child.Style?.Name ?? "";
+            // Vanilla ItemUI chrome: the top-centre 6-dot drag handle and the
+            // top-left settings cog. Do not punch out the full GUIDragHandle
+            // (it is sized to the whole GuiFrame).
+            if (style.IndexOf("GUIDragIndicator", StringComparison.OrdinalIgnoreCase) >= 0
+                || style.IndexOf("GUIButtonSettings", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                holes.Add(PadRect(child.Rect, 2));
+            }
+        }
+    }
+
+    private static IEnumerable<GUIComponent> Walk(GUIComponent root)
+    {
+        foreach (GUIComponent child in root.Children)
+        {
+            yield return child;
+            foreach (GUIComponent nested in Walk(child))
+            {
+                yield return nested;
+            }
+        }
     }
 
     private static GUIButton? FindHelpButton(GUIComponent? frame)
@@ -532,14 +594,81 @@ internal static class ArcPatchReactorUpdateUI
         if (stateSize.X < 1f) { stateSize.X = 1f; }
         if (stateSize.Y < 1f) { stateSize.Y = 1f; }
 
-        float gap = 6f * (GUI.Scale > 0f ? GUI.Scale : 1f);
-        float blockH = titleSize.Y + gap + stateSize.Y;
-        float titleX = area.X + (area.Width - titleSize.X) * 0.5f;
-        float titleY = area.Y + (area.Height - blockH) * 0.5f;
-        float stateX = area.X + (area.Width - stateSize.X) * 0.5f;
+        float scale = GUI.Scale > 0f ? GUI.Scale : 1f;
+        float gap = 4f * scale;
+        float stateScale = 0.85f;
+        Vector2 stateDraw = stateSize * stateScale;
+        float padX = 16f * scale;
+        float padY = 9f * scale;
+        float blockW = Math.Max(titleSize.X, stateDraw.X) + padX * 2f;
+        float blockH = titleSize.Y + gap + stateDraw.Y + padY * 2f;
+        float plaqueX = area.X + (area.Width - blockW) * 0.5f;
+        float plaqueY = area.Y + (area.Height - blockH) * 0.5f;
+        int plaqueRadius = (int)Math.Max(6, Math.Round(8f * scale));
+        DrawRoundedPlaque(
+            spriteBatch,
+            new Rectangle(
+                (int)Math.Round(plaqueX),
+                (int)Math.Round(plaqueY),
+                (int)Math.Ceiling(blockW),
+                (int)Math.Ceiling(blockH)),
+            OverlayPlaqueFill,
+            OverlayPlaqueBorder,
+            plaqueRadius);
+
+        float titleX = plaqueX + (blockW - titleSize.X) * 0.5f;
+        float titleY = plaqueY + padY;
+        float stateX = plaqueX + (blockW - stateDraw.X) * 0.5f;
         float stateY = titleY + titleSize.Y + gap;
         DrawOutlinedText(spriteBatch, titleFont, title, new Vector2(titleX, titleY), OverlayTitleColor, OverlayTitleOutline, 1f);
-        stateFont.DrawString(spriteBatch, state, new Vector2(stateX, stateY), OverlayStateColor, 0f, Vector2.Zero, 1f, SpriteEffects.None, 0f);
+        stateFont.DrawString(spriteBatch, state, new Vector2(stateX, stateY), OverlayStateColor, 0f, Vector2.Zero, stateScale, SpriteEffects.None, 0f);
+    }
+
+    private static void DrawRoundedPlaque(SpriteBatch spriteBatch, Rectangle area, Color fill, Color border, int radius)
+    {
+        if (area.Width < 1 || area.Height < 1)
+        {
+            return;
+        }
+
+        for (int y = area.Top; y < area.Bottom; y++)
+        {
+            if (!RoundedXRange(area, radius, y, out int x0, out int x1))
+            {
+                continue;
+            }
+
+            GUI.DrawRectangle(
+                spriteBatch,
+                new Rectangle(x0, y, x1 - x0 + 1, 1),
+                fill,
+                isFilled: true);
+        }
+
+        int thickness = Math.Max(1, (int)Math.Round(GUI.Scale > 0f ? GUI.Scale : 1f));
+        for (int y = area.Top; y < area.Bottom; y++)
+        {
+            if (!RoundedXRange(area, radius, y, out int x0, out int x1))
+            {
+                continue;
+            }
+
+            bool edgeY = y < area.Top + thickness || y >= area.Bottom - thickness;
+            if (edgeY)
+            {
+                GUI.DrawRectangle(
+                    spriteBatch,
+                    new Rectangle(x0, y, x1 - x0 + 1, 1),
+                    border,
+                    isFilled: true);
+            }
+            else
+            {
+                GUI.DrawRectangle(spriteBatch, new Rectangle(x0, y, thickness, 1), border, isFilled: true);
+                int rightW = Math.Min(thickness, x1 - x0 + 1);
+                GUI.DrawRectangle(spriteBatch, new Rectangle(x1 - rightW + 1, y, rightW, 1), border, isFilled: true);
+            }
+        }
     }
 
     private static void DrawOutlinedText(SpriteBatch spriteBatch, GUIFont font, string text, Vector2 pos, Color fill, Color outline, float scale)

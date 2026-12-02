@@ -10,6 +10,7 @@
   <arc.welcome>ARC - Advanced Reactor Control. Parancsok: "help".</arc.welcome>
   <arc.status.noreactor>Nincs reaktorkapcsolat.</arc.status.noreactor>
   <arc.status.nopower>Nincs áram.</arc.status.nopower>
+  <arc.cmd.nopower>Nincs áram.</arc.cmd.nopower>
   <arc.status.header>ARC {master} / {mode}. Reaktorok: {n}.</arc.status.header>
   <arc.status.reactor>Reaktor {n}: T={t} C  hasadás={f}%  turbina={u}%  üzemanyag={fuel}  kondíció={c}%</arc.status.reactor>
   <arc.status.tripped>A védelmirögzítés aktív. 45 C alatt írd be: "restart".</arc.status.tripped>
@@ -53,7 +54,7 @@
   <arc.help.limit>A reaktorok együttes teljesítményének felső korlátja kW-ban, vagy "arc limit off". Érték nélkül a korlátot írja ki.</arc.help.limit>
   <arc.help.hp>A hővédelem be- vagy kikapcsolása. A magolvadásvédelem nem kapcsolható ki.</arc.help.hp>
   <arc.help.restart>Feloldja a védelmirögzítést vagy a hideg leállást, és újraindít, de csak 45 C alatt.</arc.help.restart>
-  <arc.help.autorestart>Leoldás után 45 C alatt magától újraindít. Alapértelmezés szerint ki van kapcsolva.</arc.help.autorestart>
+  <arc.help.autorestart>Leoldás után 45 C alatt magától újraindít. Alapértelmezés szerint be van kapcsolva.</arc.help.autorestart>
 <arc.console.locked>Az ARC vezérli</arc.console.locked>
   <arc.console.overlay.state>AUTO - cél {temp} C</arc.console.overlay.state>
   <arc.pin.prompt>PIN:</arc.pin.prompt>
@@ -87,12 +88,17 @@
   <arc.cmd.light.on>A riasztófény be van kapcsolva.</arc.cmd.light.on>
   <arc.cmd.light.off>A riasztófény ki van kapcsolva.</arc.cmd.light.off>
   <arc.log.empty>Még nincs esemény.</arc.log.empty>
+  <arc.log.scram>SCRAM: hőmérséklet {t} C</arc.log.scram>
+  <arc.log.powerloss>Áramszünet: reaktor leállítva {t} C-on</arc.log.powerloss>
+  <arc.log.restart>Újraindítás 45 C alatt</arc.log.restart>
   <arc.log.emergency>Vészleállítás, {n}. reaktor.</arc.log.emergency>
   <arc.log.pinfail>Sikertelen PIN-próba.</arc.log.pinfail>
   <arc.fuel.empty>[FIGYELMEZTETÉS] A(z) {n}. reaktor {r}. rúdja: üres.</arc.fuel.empty>
   <arc.fuel.rod>[FIGYELMEZTETÉS] A(z) {n}. reaktor {r}. rúdja: {x}% van hátra.</arc.fuel.rod>
   <arc.warn.reactorcond>[FIGYELMEZTETÉS] A(z) {n}. reaktor kondíciója {x}%.</arc.warn.reactorcond>
   <arc.warn.overload>[FIGYELMEZTETÉS] Túlterhelés: a terhelés nagyobb, mint amit a reaktorok és az akkumulátorok el tudnak látni.</arc.warn.overload>
+  <arc.warn.powerloss>[FIGYELMEZTETÉS] Áramszünet: a reaktor le lett állítva.</arc.warn.powerloss>
+  <arc.warn.patchfailed>[FIGYELMEZTETÉS] ARC kompatibilitás: a(z) {patch} patch sikertelen, a zár kikapcsolva.</arc.warn.patchfailed>
   <arc.cond.repaired>A terminál meg van javítva. Az automatikus vezérlés ismét elérhető.</arc.cond.repaired>
   <arc.status.terminal>ARC terminál kondíciója: {x}%.</arc.status.terminal>
   <arc.status.battery>Akkumulátorok: {on}, elsőbbség {prio}, töltés {charge}, tartalék {reserve}%.</arc.status.battery>
@@ -159,7 +165,7 @@
   <arc.help.autorestart.desc>Leoldás után 45 C alatt magától újraindít.</arc.help.autorestart.desc>
   <arc.help.autorestart.usage>{p}autorestart [on|off]</arc.help.autorestart.usage>
   <arc.help.autorestart.example>{p}autorestart on</arc.help.autorestart.example>
-  <arc.help.autorestart.values>on, off, vagy érték nélkül a jelenlegi beállítás. Alapértelmezés: off.</arc.help.autorestart.values>
+  <arc.help.autorestart.values>on, off, vagy érték nélkül a jelenlegi beállítás. Alapértelmezés: on.</arc.help.autorestart.values>
   <arc.help.fuelwarn.desc>Rúdonkénti üzemanyag-figyelmeztetés küszöbe, százalékban.</arc.help.fuelwarn.desc>
   <arc.help.fuelwarn.usage>{p}fuelwarn [1-50]</arc.help.fuelwarn.usage>
   <arc.help.fuelwarn.example>{p}fuelwarn 10</arc.help.fuelwarn.example>

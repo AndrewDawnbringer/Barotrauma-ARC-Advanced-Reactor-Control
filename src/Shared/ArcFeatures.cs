@@ -67,7 +67,7 @@ public partial class ArcTerminal
     [Serialize(true, IsPropertySaveable.Yes)]
     public bool SavedHeatProtection { get => _heatProtectionOn; set => _heatProtectionOn = value; }
 
-    [Serialize(false, IsPropertySaveable.Yes)]
+    [Serialize(true, IsPropertySaveable.Yes)]
     public bool SavedAutoRestart { get => _autoRestart; set => _autoRestart = value; }
 
     [Serialize(0f, IsPropertySaveable.Yes)]
@@ -163,23 +163,31 @@ public partial class ArcTerminal
 
     internal bool ShouldLockConsole(Reactor reactor)
     {
-        if (!_masterOn)
+        // Lock exists only in ARC auto mode while the master switch is on.
+        // off always releases it. Manual never locks, even if the terminal
+        // is unpowered or broken. Protections still apply in manual (7.5).
+        if (ArcHarmony.LockDisabled)
         {
             return false;
         }
 
-        if (!IsOwnedByThis(reactor) && !IsWiredTo(reactor))
+        if (!_masterOn || !_autoMode)
         {
             return false;
         }
 
-        // 8.1 / 8.5 exception: broken or unpowered while in control stays locked.
-        if (Item.ConditionPercentage <= 0f || !HasPower)
+        if (IsOwnedByThis(reactor))
         {
-            return IsOwnedByThis(reactor) || IsWiredTo(reactor);
+            return true;
         }
 
-        return _autoMode && IsOwnedByThis(reactor);
+#if CLIENT
+        if (GameMain.Client != null && _syncedOwnedReactorIds.Contains(reactor.Item.ID))
+        {
+            return true;
+        }
+#endif
+        return false;
     }
 
     internal static void NotifyEmergencyShutdown(Reactor reactor)
@@ -702,8 +710,11 @@ public partial class ArcTerminal
             _flickerDark = false;
         }
 
-        bool dark = unpowered || _flickerDark;
-        SetTerminalReadonly(terminal, unpowered || broken);
+        // Vanilla Terminal is not Powered and has no HasPower/voltage gate
+        // on input or display. ARC used to hide the history and the input
+        // when unpowered; the display must stay usable for on/off/help/PIN.
+        bool dark = broken || _flickerDark;
+        SetTerminalReadonly(terminal, broken);
 
         FieldInfo? historyField = AccessToolsField(terminal, "historyBox");
         FieldInfo? inputField = AccessToolsField(terminal, "inputBox");
@@ -714,13 +725,15 @@ public partial class ArcTerminal
 
         if (inputField?.GetValue(terminal) is GUIComponent input)
         {
-            input.Visible = !unpowered && !broken;
+            input.Visible = !broken;
         }
 
         PropertyInfo? textColor = terminal.GetType().GetProperty("TextColor");
         if (textColor != null)
         {
-            textColor.SetValue(terminal, dark ? new Color(0, 0, 0, 0) : new Color(50, 205, 50, 255));
+            Color powered = new Color(50, 205, 50, 255);
+            Color unpoweredColor = new Color(160, 180, 120, 255);
+            textColor.SetValue(terminal, dark ? new Color(0, 0, 0, 0) : (unpowered ? unpoweredColor : powered));
         }
 #endif
     }
@@ -760,7 +773,7 @@ public partial class ArcTerminal
 
         _wasBroken = broken;
 
-        if (!string.IsNullOrEmpty(_pin) && !_pinPrompted && HasPower && !broken)
+        if (!string.IsNullOrEmpty(_pin) && !_pinPrompted && !broken)
         {
             Character? user = FindSelectedUser();
             if (user != null && IsPinPending(user))
@@ -945,9 +958,26 @@ public partial class ArcTerminal
         }
     }
 
+    private static string GameTimeStamp()
+    {
+        double seconds = Timing.TotalTime;
+        if (GameMain.GameSession != null)
+        {
+            seconds = GameMain.GameSession.RoundDuration;
+        }
+
+        int t = Math.Max(0, (int)Math.Floor(seconds));
+        int h = t / 3600;
+        int m = (t % 3600) / 60;
+        int s = t % 60;
+        return h > 0
+            ? string.Format(CultureInfo.InvariantCulture, "{0}:{1:00}:{2:00}", h, m, s)
+            : string.Format(CultureInfo.InvariantCulture, "{0:00}:{1:00}", m, s);
+    }
+
     private void LogEvent(string text)
     {
-        string time = DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+        string time = GameTimeStamp();
         _log.Add((time, text));
         while (_log.Count > LogCapacity)
         {
@@ -1183,21 +1213,30 @@ public partial class ArcTerminal
         int n = 10;
         if (!string.IsNullOrEmpty(arg) && (!int.TryParse(arg, out n) || n < 1))
         {
-            WriteLine(T("arc.cmd.badinput", ("hint", "Use a number, for example arc log 10.")));
+            WriteLine(T("arc.cmd.badinput", ("hint", "Use a number, for example log 10.")));
             return;
         }
 
         n = Math.Min(n, _log.Count);
+        n = Math.Min(n, LogCapacity);
         if (n == 0)
         {
             WriteLine(T("arc.log.empty"));
             return;
         }
 
+        int width = Math.Max(24, GetTableLineWidth());
+        width = Math.Min(width, 200);
         var sb = new StringBuilder();
         foreach (var (time, text) in _log.GetRange(_log.Count - n, n))
         {
-            sb.Append(time).Append(' ').AppendLine(text);
+            string line = time + " " + text;
+            if (line.Length > width)
+            {
+                line = line.Substring(0, Math.Max(1, width - 3)) + "...";
+            }
+
+            sb.AppendLine(line);
         }
 
         WriteLine(sb.ToString().TrimEnd());

@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using Barotrauma;
 using Barotrauma.Plugins;
@@ -13,7 +14,7 @@ namespace ARC;
 /// <summary>
 /// ARC terminal: SPEC 4.4 wiring, 14.2.1 lamps, 7.3 automatic control, and arc commands.
 /// </summary>
-public partial class ArcTerminal : Powered
+public partial class ArcTerminal : Powered, IServerSerializable
 {
     // SPEC 9.2: warning / light at 55 C (heat protection starts reducing fission).
     private const float OverheatWarningCelsius = 55f;
@@ -62,6 +63,14 @@ public partial class ArcTerminal : Powered
     private int _cachedTableWidth;
     private bool _loggedTableWidth;
 
+#if CLIENT
+    private readonly HashSet<ushort> _syncedOwnedReactorIds = new();
+#endif
+#if SERVER
+    private bool _syncDirty = true;
+    private float _syncTimer;
+    private int _lastSyncHash;
+#endif
 
     public ArcTerminal(Item item, ContentXElement element)
         : base(item, element)
@@ -95,6 +104,9 @@ public partial class ArcTerminal : Powered
             UpdateFeatures(deltaTime);
             UpdateControl(deltaTime);
         }
+
+        ArcHarmony.WarnLockDisabled(this);
+        UpdateNetworkSync(deltaTime);
         LogTableWidthIfNeeded();
         UpdateStatusLamps();
     }
@@ -714,12 +726,8 @@ public partial class ArcTerminal : Powered
             return;
         }
 
-        // SPEC 4.3 / 4.8.2: the display is dark while unpowered.
-        if (!HasPower)
-        {
-            return;
-        }
-
+        // Unpowered replies are required for on/off/help/PIN (4.3). Vanilla
+        // Terminal is not Powered and will still ShowOnDisplay without voltage.
         _terminal ??= FindTerminalComponent(Item);
         if (_terminal == null)
         {
@@ -1061,4 +1069,97 @@ public partial class ArcTerminal : Powered
 
         return null;
     }
+
+    internal IEnumerable<ushort> OwnedReactorIds()
+    {
+        foreach (var pair in ReactorOwners)
+        {
+            if (pair.Value == this)
+            {
+                yield return pair.Key;
+            }
+        }
+    }
+
+    private int CurrentSyncHash()
+    {
+        int hash = 17;
+        hash = hash * 31 + (_masterOn ? 1 : 0);
+        hash = hash * 31 + (_autoMode ? 1 : 0);
+        hash = hash * 31 + (_autoRestart ? 1 : 0);
+        hash = hash * 31 + (_protectionLock ? 1 : 0);
+        foreach (ushort id in OwnedReactorIds())
+        {
+            hash = hash * 31 + id;
+        }
+
+        return hash;
+    }
+
+    private void UpdateNetworkSync(float deltaTime)
+    {
+#if SERVER
+        if (GameMain.Server == null || Item.Removed)
+        {
+            return;
+        }
+
+        int hash = CurrentSyncHash();
+        if (hash != _lastSyncHash)
+        {
+            _lastSyncHash = hash;
+            _syncDirty = true;
+        }
+
+        _syncTimer += deltaTime;
+        if (!_syncDirty && _syncTimer < 2f)
+        {
+            return;
+        }
+
+        _syncDirty = false;
+        _syncTimer = 0f;
+        try
+        {
+            Item.CreateServerEvent(this);
+        }
+        catch (System.Exception ex)
+        {
+            DebugLog("CreateServerEvent failed: " + ex.GetType().Name + ": " + ex.Message);
+        }
+#endif
+    }
+
+#if SERVER
+    public void ServerEventWrite(IWriteMessage msg, Client c, NetEntityEvent.IData? extraData = null)
+    {
+        msg.WriteBoolean(_masterOn);
+        msg.WriteBoolean(_autoMode);
+        msg.WriteBoolean(_autoRestart);
+        msg.WriteBoolean(_protectionLock);
+        ushort[] ids = OwnedReactorIds().Take(16).ToArray();
+        msg.WriteByte((byte)ids.Length);
+        foreach (ushort id in ids)
+        {
+            msg.WriteUInt16(id);
+        }
+    }
+#endif
+
+#if CLIENT
+    public void ClientEventRead(IReadMessage msg, float sendingTime)
+    {
+        _masterOn = msg.ReadBoolean();
+        _autoMode = msg.ReadBoolean();
+        _autoRestart = msg.ReadBoolean();
+        _protectionLock = msg.ReadBoolean();
+        _syncedOwnedReactorIds.Clear();
+        int n = msg.ReadByte();
+        for (int i = 0; i < n; i++)
+        {
+            _syncedOwnedReactorIds.Add(msg.ReadUInt16());
+        }
+    }
+#endif
+
 }

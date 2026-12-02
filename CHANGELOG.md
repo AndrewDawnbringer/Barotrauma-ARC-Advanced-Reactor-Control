@@ -5,6 +5,19 @@ Entry format:
 Version: X.Y.Z
 – change
 
+Version: 0.0.7
+
+– The lock overlay also leaves the top-centre 6-dot drag handle and the top-left settings cogwheel uncovered for both drawing and clicks, alongside the POWER button, the POWER led, and the "?" help button. The "Controlled by ARC" label sits on a dark semi-transparent rounded plaque with a thin border: the title is a light soft white, and the second line ("AUTO - target 50 C" / "AUTO - cél 50 C") is smaller and dimmer. The soft dim overlay itself is unchanged.
+– The console lock exists only in ARC automatic mode while the master switch is on. In manual mode there is no lock: the vanilla sliders and the terminal set the reactor, and ARC's protections still apply. `off` always releases the lock, even if auto mode is set and even if the terminal has no power. The 0.0.6 softlock (switch to manual, then a blackout, and the overlay stayed on while the terminal went dark) is fixed.
+– With no ship power, the terminal still accepts `on`, `off`, `help`, and PIN/login. Other commands reply "no power" in the client language. Vanilla `Terminal` is not `Powered` and has no voltage gate on input or display; ARC no longer hides the history or the input box when unpowered. `WriteLine` also works without power so those replies are visible.
+– `autorestart` is on by default (it was off). Restart still happens only below 45 C. `status`, help, README, and SPEC defaults are updated.
+– ARC lock/mode state (master switch, auto/manual, autorestart, protection lock, and owned reactors) is synced from the server to clients with `IServerSerializable`, on change and about every two seconds, so remote players get the overlay and disabled sliders. Server authority is unchanged, including the existing `Reactor.ServerEventRead` save/restore patch. Limits of this straightforward snapshot are documented in SPEC 16; it has not been verified in a live multiplayer session.
+– A power loss while ARC is on and in automatic mode writes a clear warning to the terminal and F3, shuts the reactor down, and restarts later only if `autorestart` is on and the temperature is below 45 C.
+– Master switch, mode, `autorestart`, and battery priority were already `[Serialize(..., IsPropertySaveable.Yes)]` item properties. The `autorestart` default is now true. In-game save/load still needs a campaign or sub load check.
+– If any Harmony patch fails (`PATCH FAILED`), ARC does not lock the console and does not leave the overlay up: vanilla controls are restored, and a warning is written to the terminal and F3 ("ARC compatibility: patch X failed, lock disabled"). Core control keeps running where it can.
+– `log` (`arc log` on radio) prints the last N interventions (default 10, at most 50) with in-round game time, for example `12:04 SCRAM: temperature 83 C`. Lines are fitted to the terminal width.
+– The `Reactor.ServerEventRead` save/restore patch, the table width logic, and the history cursor are unchanged.
+
 Version: 0.0.6
 
 – The lock overlay is a lighter, softer grey with rounded corners and faded edges, so the gauges stay slightly visible. The POWER carve-out no longer uses the whole PowerButtonFrame as a hard black rectangle: only the POWER button and the small POWER led (lamp) are left open, and the hole edges are feathered so they blend. The top-right vanilla "?" help button is also excluded from both the draw and the hit-test. The "Controlled by ARC" label is smaller, with a subtle dark outline, and a second live ASCII line under it reads "AUTO - target 50 C" (Hungarian: "AUTO - cél 50 C"). The ServerEventRead save/restore patch is unchanged.

@@ -25,7 +25,7 @@ public partial class ArcTerminal
     private static readonly FieldInfo? UnsentChangesField =
         typeof(ReactorBase).GetField("unsentChanges", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
 
-    // SPEC 6.2 defaults: master off, mode auto, heat protection on, autorestart off, limit off.
+    // SPEC 6.2 defaults: master off, mode auto, heat protection on, autorestart on, limit off.
     internal static float GetReactorMaxOutput(Reactor reactor)
     {
         MethodInfo? method = typeof(ReactorBase).GetMethod(
@@ -40,7 +40,9 @@ public partial class ArcTerminal
     private bool _masterOn;
     private bool _autoMode = true;
     private bool _heatProtectionOn = true;
-    private bool _autoRestart;
+    private bool _autoRestart = true;
+    private bool _wasPowered = true;
+    private bool _warnedPowerLoss;
     private float? _outputLimitKw;
     private float _manualFission;
     private float _manualTurbine;
@@ -70,15 +72,35 @@ public partial class ArcTerminal
 
         if (!HasPower)
         {
-            // SPEC 4.3 / 4.8.2: power loss while in control -> cold shutdown and lock.
-            // A Harmony patch is still required to keep the console locked; we apply
-            // the shutdown every frame while this component is updating (updatewheninactive).
+            // SPEC 4.3 / 4.8.2: power loss while on and in auto -> cold shutdown.
+            // The console lock stays only if auto mode is still set; off/manual release it.
+            // updatewheninactive keeps this running while the terminal has no power.
+            if (_masterOn && _autoMode && wired.Count > 0 && _wasPowered && !_warnedPowerLoss)
+            {
+                float t = Hottest(wired);
+                string temp = t.ToString("0", CultureInfo.InvariantCulture);
+                string msg = T("arc.warn.powerloss", ("t", temp));
+                LogEvent(T("arc.log.powerloss", ("t", temp)));
+                WriteLine(msg);
+                DebugLog(msg);
+                _warnedPowerLoss = true;
+            }
+
             if (wired.Count > 0)
             {
                 ColdShutdown(wired, announceBroken: false);
             }
+
+            _wasPowered = false;
             return;
         }
+
+        if (_warnedPowerLoss)
+        {
+            _warnedPowerLoss = false;
+        }
+
+        _wasPowered = true;
 
         if (_protectionLock)
         {
@@ -201,9 +223,11 @@ public partial class ArcTerminal
             {
                 ShutdownReactor(reactor);
                 tripped = true;
+                string temp = t.ToString("0", CultureInfo.InvariantCulture);
                 WriteLine(T("arc.mp.trip",
                     ("n", DisplayIndex(reactor).ToString(CultureInfo.InvariantCulture)),
-                    ("t", t.ToString("0", CultureInfo.InvariantCulture))));
+                    ("t", temp)));
+                LogEvent(T("arc.log.scram", ("t", temp)));
                 continue;
             }
 
@@ -212,9 +236,11 @@ public partial class ArcTerminal
             {
                 ShutdownReactor(reactor);
                 tripped = true;
+                string temp = t.ToString("0", CultureInfo.InvariantCulture);
                 WriteLine(T("arc.hp.trip",
                     ("n", DisplayIndex(reactor).ToString(CultureInfo.InvariantCulture)),
-                    ("t", t.ToString("0", CultureInfo.InvariantCulture))));
+                    ("t", temp)));
+                LogEvent(T("arc.log.scram", ("t", temp)));
             }
         }
 
@@ -484,7 +510,17 @@ public partial class ArcTerminal
         user ??= FindSelectedUser();
         if (IsPinPending(user))
         {
-            PromptPin();
+            string trimmed = raw.Trim();
+            bool looksLikePin = trimmed.Length <= 4 && trimmed.All(char.IsDigit);
+            if (looksLikePin)
+            {
+                HandlePinEntry(user, trimmed);
+            }
+            else
+            {
+                PromptPin();
+            }
+
             return;
         }
 
@@ -569,6 +605,12 @@ public partial class ArcTerminal
 
     private void ExecuteCommand(string cmd, string? arg, Character? user, bool fromRadio)
     {
+        if (!HasPower && !IsUnpoweredCommand(cmd))
+        {
+            WriteLine(T("arc.cmd.nopower"));
+            return;
+        }
+
         switch (cmd)
         {
             case "help":
@@ -657,6 +699,11 @@ public partial class ArcTerminal
                 WriteLine(T(fromRadio ? "arc.cmd.unknown.radio" : "arc.cmd.unknown"));
                 break;
         }
+    }
+
+    private static bool IsUnpoweredCommand(string cmd)
+    {
+        return cmd is "on" or "off" or "help" or "pin";
     }
 
     private static readonly string[] HelpCommands =
@@ -791,6 +838,7 @@ public partial class ArcTerminal
         }
         _protectionLock = false;
         _warnedBroken = false;
+        LogEvent(T("arc.log.restart"));
         WriteLine(T("arc.cmd.restart.ok"));
     }
 

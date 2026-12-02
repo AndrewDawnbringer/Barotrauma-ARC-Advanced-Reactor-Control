@@ -10,6 +10,7 @@
   <arc.welcome>ARC - Advanced Reactor Control. Type "help" for commands.</arc.welcome>
   <arc.status.noreactor>No reactor connection.</arc.status.noreactor>
   <arc.status.nopower>No power.</arc.status.nopower>
+  <arc.cmd.nopower>No power.</arc.cmd.nopower>
   <arc.status.header>ARC {master} / {mode}. Reactors: {n}.</arc.status.header>
   <arc.status.reactor>Reactor {n}: T={t} C  fission={f}%  turbine={u}%  fuel={fuel}  condition={c}%</arc.status.reactor>
   <arc.status.tripped>Protection lock is active. Type "restart" when temperature is below 45 C.</arc.status.tripped>
@@ -53,7 +54,7 @@
   <arc.help.limit>Caps combined reactor output in kW, or "arc limit off". With no value, prints the cap.</arc.help.limit>
   <arc.help.hp>Heat protection on or off. Meltdown protection cannot be turned off.</arc.help.hp>
   <arc.help.restart>Clears a protection lock or a cold shutdown and restarts, but only below 45 C.</arc.help.restart>
-  <arc.help.autorestart>After a trip, restart on its own once the reactor is below 45 C. Off by default.</arc.help.autorestart>
+  <arc.help.autorestart>After a trip, restart on its own once the reactor is below 45 C. On by default.</arc.help.autorestart>
 <arc.console.locked>Controlled by ARC</arc.console.locked>
   <arc.console.overlay.state>AUTO - target {temp} C</arc.console.overlay.state>
   <arc.pin.prompt>PIN:</arc.pin.prompt>
@@ -87,12 +88,17 @@
   <arc.cmd.light.on>Alarm light is on.</arc.cmd.light.on>
   <arc.cmd.light.off>Alarm light is off.</arc.cmd.light.off>
   <arc.log.empty>No events yet.</arc.log.empty>
+  <arc.log.scram>SCRAM: temperature {t} C</arc.log.scram>
+  <arc.log.powerloss>Power loss: reactor shut down at {t} C</arc.log.powerloss>
+  <arc.log.restart>Restart below 45 C</arc.log.restart>
   <arc.log.emergency>Emergency shutdown, reactor {n}.</arc.log.emergency>
   <arc.log.pinfail>Failed PIN attempt.</arc.log.pinfail>
   <arc.fuel.empty>[WARNING] Reactor {n}, rod {r}: empty.</arc.fuel.empty>
   <arc.fuel.rod>[WARNING] Reactor {n}, rod {r}: {x}% left.</arc.fuel.rod>
   <arc.warn.reactorcond>[WARNING] Reactor {n} condition {x}%.</arc.warn.reactorcond>
   <arc.warn.overload>[WARNING] Overload: the load is higher than the reactors and batteries can supply.</arc.warn.overload>
+  <arc.warn.powerloss>[WARNING] Power loss: the reactor was shut down.</arc.warn.powerloss>
+  <arc.warn.patchfailed>[WARNING] ARC compatibility: patch {patch} failed, lock disabled.</arc.warn.patchfailed>
   <arc.cond.repaired>The terminal has been repaired. Automatic control is available again.</arc.cond.repaired>
   <arc.status.terminal>ARC terminal condition: {x}%.</arc.status.terminal>
   <arc.status.battery>Batteries: {on}, priority {prio}, charge {charge}, reserve {reserve}%.</arc.status.battery>
@@ -160,7 +166,7 @@
   <arc.help.autorestart.desc>After a trip, restart on its own once the reactor is below 45 C.</arc.help.autorestart.desc>
   <arc.help.autorestart.usage>{p}autorestart [on|off]</arc.help.autorestart.usage>
   <arc.help.autorestart.example>{p}autorestart on</arc.help.autorestart.example>
-  <arc.help.autorestart.values>on, off, or no value to print the current setting. Default: off.</arc.help.autorestart.values>
+  <arc.help.autorestart.values>on, off, or no value to print the current setting. Default: on.</arc.help.autorestart.values>
   <arc.help.fuelwarn.desc>Per-rod fuel warning threshold, in percent.</arc.help.fuelwarn.desc>
   <arc.help.fuelwarn.usage>{p}fuelwarn [1-50]</arc.help.fuelwarn.usage>
   <arc.help.fuelwarn.example>{p}fuelwarn 10</arc.help.fuelwarn.example>

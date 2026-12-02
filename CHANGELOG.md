@@ -5,6 +5,13 @@ Entry format:
 Version: X.Y.Z
 – change
 
+Version: 0.0.8
+
+– The lock overlay is hidden entirely while the vanilla reactor "?" help layer is open (detected via `Reactor.IsInfographicVisible` and the private `infographic` frame). The help tooltips and the "Close info" button sit outside the console frame; the overlay no longer unions those children into its rect, so it does not enlarge over them.
+– On a fresh test map with the reactor off, `on` no longer prints a false power-loss warning or "already controlled by another ARC terminal", and `auto` / `manual` no longer reply "no power". The power-loss warning and the unpowered cold shutdown run only after ARC was actually controlling the reactor in auto with power. Ownership compares terminals by item identity and drops stale instances (a leftover static owner from Test Mode or a replaced component of the same item was treated as a second terminal). `auto` and `manual` work without power so a blackout cannot deadlock the reactor; `off` still always releases the lock. Other unpowered commands still reply "no power".
+– The overlay plaque is sized to the measured text with generous horizontal and vertical padding. The title is a readable saturated red (#E04040) again. The second line stays smaller and dimmer, and wraps or shrinks so it does not overflow on a narrow console.
+– The `Reactor.ServerEventRead` save/restore patch is unchanged. A failed Harmony patch still disables the lock.
+
 Version: 0.0.7
 
 – The lock overlay also leaves the top-centre 6-dot drag handle and the top-left settings cogwheel uncovered for both drawing and clicks, alongside the POWER button, the POWER led, and the "?" help button. The "Controlled by ARC" label sits on a dark semi-transparent rounded plaque with a thin border: the title is a light soft white, and the second line ("AUTO - target 50 C" / "AUTO - cél 50 C") is smaller and dimmer. The soft dim overlay itself is unchanged.

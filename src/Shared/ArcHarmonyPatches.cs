@@ -279,11 +279,18 @@ internal static class ArcPatchReactorUpdateUI
     private static readonly FieldInfo? InventoryWindowField = AccessTools.Field(typeof(Reactor), "inventoryWindow");
     private static readonly FieldInfo? PowerLightField = AccessTools.Field(typeof(Reactor), "powerLight");
     private static readonly Color OverlayColor = new Color(88, 90, 96, 105);
-    private static readonly Color OverlayTitleColor = new Color(245, 236, 220);
-    private static readonly Color OverlayTitleOutline = new Color(0, 0, 0, 120);
+    // Saturated but slightly softened red (#E04040) so the title reads on the dark plaque.
+    private static readonly Color OverlayTitleColor = new Color(0xE0, 0x40, 0x40);
+    private static readonly Color OverlayTitleOutline = new Color(0, 0, 0, 200);
     private static readonly Color OverlayStateColor = new Color(210, 186, 150, 200);
     private static readonly Color OverlayPlaqueFill = new Color(18, 14, 16, 210);
     private static readonly Color OverlayPlaqueBorder = new Color(210, 190, 160, 180);
+    private static readonly PropertyInfo? InfographicVisibleProp = typeof(Reactor).GetProperty(
+        "IsInfographicVisible",
+        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+    private static readonly FieldInfo? InfographicField = typeof(Reactor).GetField(
+        "infographic",
+        BindingFlags.Instance | BindingFlags.NonPublic);
 
     internal static void ApplyConsoleVisuals(Reactor reactor)
     {
@@ -387,15 +394,19 @@ internal static class ArcPatchReactorUpdateUI
             Overlays[id] = overlay;
         }
 
-        overlay.Visible = locked;
-        if (!locked)
+        // Vanilla help layer: Reactor.IsInfographicVisible / private field
+        // `infographic`. Tooltips and the "Close info" button sit outside the
+        // GuiFrame; unioning those children would enlarge and cover the help UI.
+        bool helpOpen = IsReactorHelpOpen(reactor);
+        overlay.Visible = locked && !helpOpen;
+        if (!locked || helpOpen)
         {
             overlay.CanBeFocused = false;
             return;
         }
 
         GUIComponent? inventory = InventoryWindowField?.GetValue(reactor) as GUIComponent;
-        Rectangle cover = ComputeCoverRect(frame, inventory);
+        Rectangle cover = ComputeCoverRect(reactor, frame, inventory);
         FitOverlayRect(overlay, frame, cover);
 
         Point mouse = new Point((int)PlayerInput.MousePosition.X, (int)PlayerInput.MousePosition.Y);
@@ -405,9 +416,44 @@ internal static class ArcPatchReactorUpdateUI
         overlay.RectTransform.SetAsLastChild();
     }
 
-    private static Rectangle ComputeCoverRect(GUIComponent frame, GUIComponent? inventory)
+    internal static bool IsReactorHelpOpen(Reactor reactor)
+    {
+        try
+        {
+            if (InfographicVisibleProp?.GetValue(reactor) is bool visible)
+            {
+                return visible;
+            }
+
+            if (InfographicField?.GetValue(reactor) is GUIComponent layer && layer.Visible)
+            {
+                return true;
+            }
+        }
+        catch
+        {
+            // Help detection is best-effort; a missing member must not throw.
+        }
+
+        return false;
+    }
+
+    private static GUIComponent? GetReactorInfographic(Reactor reactor)
+    {
+        try
+        {
+            return InfographicField?.GetValue(reactor) as GUIComponent;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static Rectangle ComputeCoverRect(Reactor reactor, GUIComponent frame, GUIComponent? inventory)
     {
         Rectangle cover = frame.Rect;
+        GUIComponent? infographic = GetReactorInfographic(reactor);
         foreach (GUIComponent child in frame.GetAllChildren())
         {
             if (child == null || !child.Visible)
@@ -416,6 +462,11 @@ internal static class ArcPatchReactorUpdateUI
             }
 
             if (inventory != null && (child == inventory || child.IsChildOf(inventory, recursive: true)))
+            {
+                continue;
+            }
+
+            if (infographic != null && (child == infographic || child.IsChildOf(infographic, recursive: true)))
             {
                 continue;
             }
@@ -587,21 +638,42 @@ internal static class ArcPatchReactorUpdateUI
 
         GUIFont titleFont = GUIStyle.SubHeadingFont ?? GUIStyle.Font;
         GUIFont stateFont = GUIStyle.Font ?? titleFont;
-        Vector2 titleSize = titleFont.MeasureString(title);
-        Vector2 stateSize = stateFont.MeasureString(state);
-        if (titleSize.X < 1f) { titleSize.X = 1f; }
-        if (titleSize.Y < 1f) { titleSize.Y = 1f; }
-        if (stateSize.X < 1f) { stateSize.X = 1f; }
-        if (stateSize.Y < 1f) { stateSize.Y = 1f; }
-
         float scale = GUI.Scale > 0f ? GUI.Scale : 1f;
-        float gap = 4f * scale;
+        float gap = 6f * scale;
+        float padX = 32f * scale;
+        float padY = 20f * scale;
+        float margin = 16f * scale;
+        float maxPlaqueW = Math.Max(80f, area.Width - margin * 2f);
+        float maxTextW = Math.Max(40f, maxPlaqueW - padX * 2f);
+
+        float titleScale = 1f;
+        Vector2 titleSize = MeasureSafe(titleFont, title);
+        if (titleSize.X > maxTextW)
+        {
+            titleScale = Math.Max(0.75f, maxTextW / titleSize.X);
+            titleSize *= titleScale;
+        }
+
         float stateScale = 0.85f;
-        Vector2 stateDraw = stateSize * stateScale;
-        float padX = 16f * scale;
-        float padY = 9f * scale;
-        float blockW = Math.Max(titleSize.X, stateDraw.X) + padX * 2f;
-        float blockH = titleSize.Y + gap + stateDraw.Y + padY * 2f;
+        List<string> stateLines = WrapToWidth(stateFont, state, ref stateScale, maxTextW);
+        float stateBlockW = 0f;
+        float stateBlockH = 0f;
+        var stateSizes = new List<Vector2>();
+        foreach (string line in stateLines)
+        {
+            Vector2 sz = MeasureSafe(stateFont, line) * stateScale;
+            stateSizes.Add(sz);
+            stateBlockW = Math.Max(stateBlockW, sz.X);
+            stateBlockH += sz.Y;
+        }
+
+        if (stateLines.Count > 1)
+        {
+            stateBlockH += gap * 0.35f * (stateLines.Count - 1);
+        }
+
+        float blockW = Math.Min(maxPlaqueW, Math.Max(titleSize.X, stateBlockW) + padX * 2f);
+        float blockH = titleSize.Y + gap + stateBlockH + padY * 2f;
         float plaqueX = area.X + (area.Width - blockW) * 0.5f;
         float plaqueY = area.Y + (area.Height - blockH) * 0.5f;
         int plaqueRadius = (int)Math.Max(6, Math.Round(8f * scale));
@@ -618,10 +690,78 @@ internal static class ArcPatchReactorUpdateUI
 
         float titleX = plaqueX + (blockW - titleSize.X) * 0.5f;
         float titleY = plaqueY + padY;
-        float stateX = plaqueX + (blockW - stateDraw.X) * 0.5f;
+        DrawOutlinedText(spriteBatch, titleFont, title, new Vector2(titleX, titleY), OverlayTitleColor, OverlayTitleOutline, titleScale);
         float stateY = titleY + titleSize.Y + gap;
-        DrawOutlinedText(spriteBatch, titleFont, title, new Vector2(titleX, titleY), OverlayTitleColor, OverlayTitleOutline, 1f);
-        stateFont.DrawString(spriteBatch, state, new Vector2(stateX, stateY), OverlayStateColor, 0f, Vector2.Zero, stateScale, SpriteEffects.None, 0f);
+        for (int i = 0; i < stateLines.Count; i++)
+        {
+            float stateX = plaqueX + (blockW - stateSizes[i].X) * 0.5f;
+            stateFont.DrawString(spriteBatch, stateLines[i], new Vector2(stateX, stateY), OverlayStateColor, 0f, Vector2.Zero, stateScale, SpriteEffects.None, 0f);
+            stateY += stateSizes[i].Y + (i < stateLines.Count - 1 ? gap * 0.35f : 0f);
+        }
+    }
+
+    private static Vector2 MeasureSafe(GUIFont font, string text)
+    {
+        Vector2 size = font.MeasureString(text ?? "");
+        if (size.X < 1f) { size.X = 1f; }
+        if (size.Y < 1f) { size.Y = 1f; }
+        return size;
+    }
+
+    private static List<string> WrapToWidth(GUIFont font, string text, ref float fontScale, float maxWidth)
+    {
+        var lines = WrapWords(font, text, fontScale, maxWidth);
+        float widest = 0f;
+        foreach (string line in lines)
+        {
+            widest = Math.Max(widest, MeasureSafe(font, line).X * fontScale);
+        }
+
+        if (widest > maxWidth && widest > 1f)
+        {
+            fontScale = Math.Max(0.6f, fontScale * (maxWidth / widest));
+            lines = WrapWords(font, text, fontScale, maxWidth);
+        }
+
+        return lines;
+    }
+
+    private static List<string> WrapWords(GUIFont font, string text, float fontScale, float maxWidth)
+    {
+        var lines = new List<string>();
+        if (string.IsNullOrEmpty(text))
+        {
+            lines.Add("");
+            return lines;
+        }
+
+        string[] words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        string current = "";
+        foreach (string word in words)
+        {
+            string trial = current.Length == 0 ? word : current + " " + word;
+            if (current.Length > 0 && MeasureSafe(font, trial).X * fontScale > maxWidth)
+            {
+                lines.Add(current);
+                current = word;
+            }
+            else
+            {
+                current = trial;
+            }
+        }
+
+        if (current.Length > 0)
+        {
+            lines.Add(current);
+        }
+
+        if (lines.Count == 0)
+        {
+            lines.Add(text);
+        }
+
+        return lines;
     }
 
     private static void DrawRoundedPlaque(SpriteBatch spriteBatch, Rectangle area, Color fill, Color border, int radius)

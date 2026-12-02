@@ -41,7 +41,9 @@ public partial class ArcTerminal
     private bool _autoMode = true;
     private bool _heatProtectionOn = true;
     private bool _autoRestart = true;
-    private bool _wasPowered = true;
+    // True only after ARC has actually controlled a reactor in auto with power.
+    // Starts false so a fresh `on` with the reactor already off is not a "power loss".
+    private bool _wasPoweredWhileControlling;
     private bool _warnedPowerLoss;
     private float? _outputLimitKw;
     private float _manualFission;
@@ -72,10 +74,12 @@ public partial class ArcTerminal
 
         if (!HasPower)
         {
-            // SPEC 4.3 / 4.8.2: power loss while on and in auto -> cold shutdown.
-            // The console lock stays only if auto mode is still set; off/manual release it.
-            // updatewheninactive keeps this running while the terminal has no power.
-            if (_masterOn && _autoMode && wired.Count > 0 && _wasPowered && !_warnedPowerLoss)
+            // Real power loss only: we previously had power while actively
+            // controlling in auto. A fresh `on` with the reactor already off
+            // (terminal never had voltage) must not warn or scram.
+            // Manual: do not hold the reactor off, so the crew can restart it.
+            bool realLoss = _wasPoweredWhileControlling && _masterOn && _autoMode && wired.Count > 0;
+            if (realLoss && !_warnedPowerLoss)
             {
                 float t = Hottest(wired);
                 string temp = t.ToString("0", CultureInfo.InvariantCulture);
@@ -86,12 +90,11 @@ public partial class ArcTerminal
                 _warnedPowerLoss = true;
             }
 
-            if (wired.Count > 0)
+            if (realLoss)
             {
                 ColdShutdown(wired, announceBroken: false);
             }
 
-            _wasPowered = false;
             return;
         }
 
@@ -99,8 +102,6 @@ public partial class ArcTerminal
         {
             _warnedPowerLoss = false;
         }
-
-        _wasPowered = true;
 
         if (_protectionLock)
         {
@@ -161,10 +162,12 @@ public partial class ArcTerminal
         if (_autoMode)
         {
             ApplyAutomatic(owned, deltaTime, degraded: condition < 50f);
+            _wasPoweredWhileControlling = true;
         }
         else
         {
             ApplyManual(owned, deltaTime, degraded: condition < 50f);
+            _wasPoweredWhileControlling = false;
         }
     }
 
@@ -189,12 +192,51 @@ public partial class ArcTerminal
             ReactorOwners.Remove(id);
             _warnedTwoTerminals.Remove(id);
         }
+
+        // Drop stale entries left over from a previous Test Mode run or a
+        // replaced component instance of the same terminal item.
+        List<ushort> stale = new();
+        foreach (var pair in ReactorOwners)
+        {
+            if (!IsLiveTerminal(pair.Value))
+            {
+                stale.Add(pair.Key);
+            }
+        }
+        foreach (ushort id in stale)
+        {
+            ReactorOwners.Remove(id);
+            _warnedTwoTerminals.Remove(id);
+        }
+    }
+
+    private static bool IsLiveTerminal(ArcTerminal? terminal)
+    {
+        return terminal?.Item != null && !terminal.Item.Removed && Item.ItemList.Contains(terminal.Item);
+    }
+
+    private static bool IsSameTerminal(ArcTerminal? a, ArcTerminal? b)
+    {
+        if (a == null || b == null)
+        {
+            return false;
+        }
+
+        if (ReferenceEquals(a, b))
+        {
+            return true;
+        }
+
+        return a.Item != null && b.Item != null && a.Item.ID == b.Item.ID;
     }
 
     private bool TryOwn(Reactor reactor)
     {
         ushort id = reactor.Item.ID;
-        if (ReactorOwners.TryGetValue(id, out ArcTerminal? owner) && owner != this && owner._masterOn)
+        if (ReactorOwners.TryGetValue(id, out ArcTerminal? owner)
+            && !IsSameTerminal(owner, this)
+            && IsLiveTerminal(owner)
+            && owner._masterOn)
         {
             if (!_warnedTwoTerminals.ContainsKey(id))
             {
@@ -703,7 +745,7 @@ public partial class ArcTerminal
 
     private static bool IsUnpoweredCommand(string cmd)
     {
-        return cmd is "on" or "off" or "help" or "pin";
+        return cmd is "on" or "off" or "help" or "pin" or "auto" or "manual";
     }
 
     private static readonly string[] HelpCommands =

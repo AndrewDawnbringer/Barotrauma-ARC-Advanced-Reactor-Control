@@ -55,6 +55,7 @@
   <arc.help.restart>Feloldja a védelmirögzítést vagy a hideg leállást, és újraindít, de csak 45 C alatt.</arc.help.restart>
   <arc.help.autorestart>Leoldás után 45 C alatt magától újraindít. Alapértelmezés szerint ki van kapcsolva.</arc.help.autorestart>
 <arc.console.locked>Az ARC vezérli</arc.console.locked>
+  <arc.console.overlay.state>AUTO - cél {temp} C</arc.console.overlay.state>
   <arc.pin.prompt>PIN:</arc.pin.prompt>
   <arc.pin.ok>PIN elfogadva.</arc.pin.ok>
   <arc.pin.fail>Hibás PIN. {n}. próbálkozás.</arc.pin.fail>

@@ -23,15 +23,13 @@ public partial class ArcTerminal
         int width = GetTableLineWidth();
         int prefix = GetLineStartSymbolLength();
         var sb = new StringBuilder();
-        sb.AppendLine(ArcStatusFormat.WidthRuler(width, ArcStatusFormat.MaxLineLength, prefix));
-        sb.AppendLine();
         sb.AppendLine(ArcStatusFormat.AlignmentTest(width).TrimEnd());
         sb.AppendLine();
-        sb.Append(BuildStatusText(asTable: true, width).TrimEnd());
+        sb.Append(ArcStatusFormat.WidthRuler(width, ArcStatusFormat.MaxLineLength, prefix).TrimEnd());
         string body = sb.ToString().TrimEnd();
-        int lines = ArcStatusFormat.CountLines(body);
+        int lines = ArcStatusFormat.CountLines(body) + 1;
         body += "\n" + "tabletest: " + lines.ToString(CultureInfo.InvariantCulture)
-            + " lines before this marker (preferred "
+            + " lines (preferred "
             + ArcStatusFormat.PreferredMaxLines.ToString(CultureInfo.InvariantCulture)
             + ", history cap 60).";
         WriteFormatted("tabletest", body);

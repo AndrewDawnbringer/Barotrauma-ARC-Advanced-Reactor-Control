@@ -261,31 +261,30 @@ internal static class ArcStatusFormat
         sb.AppendLine(BuildTensLine(span));
         sb.AppendLine(BuildOnesLine(span));
 
-        int[] lengths = { 20, 30, 40, 50, 60, 70, 80, 90, 100, 120, 140, 160, 180, 200 };
-        bool wroteComputed = false;
-        foreach (int len in lengths)
+        // Keep this short: a mid length, the computed width, and one step over
+        // so wrap/clip is visible, without filling the 60-line history.
+        var lengths = new List<int>();
+        int mid = Math.Min(40, span);
+        if (mid > 0)
         {
-            if (len > span)
-            {
-                continue;
-            }
-
-            if (!wroteComputed && computedWidth < len && computedWidth % 10 != 0)
-            {
-                sb.AppendLine(BuildCountedLine(computedWidth));
-                wroteComputed = true;
-            }
-
-            sb.AppendLine(BuildCountedLine(len));
-            if (len == computedWidth)
-            {
-                wroteComputed = true;
-            }
+            lengths.Add(mid);
         }
 
-        if (!wroteComputed && computedWidth > 0 && computedWidth <= hardCap)
+        if (computedWidth > 0 && computedWidth <= hardCap && computedWidth != mid)
         {
-            sb.AppendLine(BuildCountedLine(computedWidth));
+            lengths.Add(computedWidth);
+        }
+
+        int over = Math.Min(hardCap, computedWidth + 10);
+        if (over > 0 && over != mid && over != computedWidth)
+        {
+            lengths.Add(over);
+        }
+
+        lengths.Sort();
+        foreach (int len in lengths)
+        {
+            sb.AppendLine(BuildCountedLine(len));
         }
 
         return sb.ToString().TrimEnd();

@@ -55,6 +55,7 @@
   <arc.help.restart>Clears a protection lock or a cold shutdown and restarts, but only below 45 C.</arc.help.restart>
   <arc.help.autorestart>After a trip, restart on its own once the reactor is below 45 C. Off by default.</arc.help.autorestart>
 <arc.console.locked>Controlled by ARC</arc.console.locked>
+  <arc.console.overlay.state>AUTO - target {temp} C</arc.console.overlay.state>
   <arc.pin.prompt>PIN:</arc.pin.prompt>
   <arc.pin.ok>PIN accepted.</arc.pin.ok>
   <arc.pin.fail>Incorrect PIN. Attempt {n}.</arc.pin.fail>

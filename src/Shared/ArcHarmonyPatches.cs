@@ -256,7 +256,11 @@ internal static class ArcPatchReactorUpdateUI
     private static readonly Dictionary<ushort, GUICustomComponent> Overlays = new();
     private static readonly FieldInfo? AutoTempLightField = AccessTools.Field(typeof(Reactor), "autoTempLight");
     private static readonly FieldInfo? InventoryWindowField = AccessTools.Field(typeof(Reactor), "inventoryWindow");
-    private static readonly Color OverlayColor = new Color(40, 40, 40, 180);
+    private static readonly FieldInfo? PowerLightField = AccessTools.Field(typeof(Reactor), "powerLight");
+    private static readonly Color OverlayColor = new Color(88, 90, 96, 105);
+    private static readonly Color OverlayTitleColor = new Color(210, 80, 80);
+    private static readonly Color OverlayTitleOutline = new Color(0, 0, 0, 180);
+    private static readonly Color OverlayStateColor = new Color(225, 225, 225);
 
     internal static void ApplyConsoleVisuals(Reactor reactor)
     {
@@ -371,10 +375,9 @@ internal static class ArcPatchReactorUpdateUI
         Rectangle cover = ComputeCoverRect(frame, inventory);
         FitOverlayRect(overlay, frame, cover);
 
-        Rectangle powerHole = PowerButtonHole(reactor);
         Point mouse = new Point((int)PlayerInput.MousePosition.X, (int)PlayerInput.MousePosition.Y);
         bool overPassThrough = (inventory != null && inventory.Rect.Contains(mouse))
-            || (powerHole.Width > 0 && powerHole.Contains(mouse));
+            || OverlayHoles(reactor, frame).Exists(hole => hole.Contains(mouse));
         overlay.CanBeFocused = !overPassThrough;
         overlay.RectTransform.SetAsLastChild();
     }
@@ -431,23 +434,73 @@ internal static class ArcPatchReactorUpdateUI
         rt.MaxSize = new Point(cover.Width, cover.Height);
     }
 
-    private static Rectangle PowerButtonHole(Reactor reactor)
+    private static List<Rectangle> OverlayHoles(Reactor reactor, GUIComponent? frame)
     {
-        GUIButton? power = reactor.PowerButton;
-        if (power == null)
+        var holes = new List<Rectangle>();
+        if (reactor.PowerButton != null)
         {
-            return Rectangle.Empty;
+            holes.Add(PadRect(reactor.PowerButton.Rect, 2));
         }
 
-        Rectangle hole = power.Rect;
-        // Include the decorative PowerButtonFrame so the whole visible
-        // control stays uncovered and receives clicks like vanilla.
-        if (power.Parent != null)
+        if (PowerLightField?.GetValue(reactor) is GUIComponent lamp && lamp.Visible)
         {
-            hole = Rectangle.Union(hole, power.Parent.Rect);
+            holes.Add(PadRect(lamp.Rect, 2));
         }
 
-        return hole;
+        GUIButton? help = FindHelpButton(frame);
+        if (help != null && help.Visible)
+        {
+            holes.Add(PadRect(help.Rect, 2));
+        }
+
+        return holes;
+    }
+
+    private static GUIButton? FindHelpButton(GUIComponent? frame)
+    {
+        if (frame == null)
+        {
+            return null;
+        }
+
+        foreach (GUIComponent child in frame.Children)
+        {
+            if (child is not GUIButton button)
+            {
+                continue;
+            }
+
+            string style = button.Style?.Name ?? "";
+            if (style.IndexOf("HelpIcon", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return button;
+            }
+        }
+
+        float scale = GUI.Scale > 0f ? GUI.Scale : 1f;
+        foreach (GUIComponent child in frame.Children)
+        {
+            if (child is not GUIButton button)
+            {
+                continue;
+            }
+
+            bool topRight = button.Rect.Center.X > frame.Rect.Center.X
+                && button.Rect.Top <= frame.Rect.Y + (int)(56f * scale)
+                && button.Rect.Right >= frame.Rect.Right - (int)(56f * scale)
+                && button.Rect.Width <= (int)(64f * scale) + 8;
+            if (topRight)
+            {
+                return button;
+            }
+        }
+
+        return null;
+    }
+
+    private static Rectangle PadRect(Rectangle rect, int padding)
+    {
+        return new Rectangle(rect.X - padding, rect.Y - padding, rect.Width + padding * 2, rect.Height + padding * 2);
     }
 
     private static void DrawLockOverlay(SpriteBatch spriteBatch, GUICustomComponent overlay)
@@ -459,69 +512,232 @@ internal static class ArcPatchReactorUpdateUI
 
         Reactor? reactor = overlay.UserData as Reactor;
         Rectangle area = overlay.Rect;
-        Rectangle hole = reactor != null ? PowerButtonHole(reactor) : Rectangle.Empty;
-        DrawFilledMinus(spriteBatch, area, hole, OverlayColor);
+        List<Rectangle> holes = reactor != null ? OverlayHoles(reactor, reactor.GuiFrame) : new List<Rectangle>();
+        int radius = (int)Math.Max(10, Math.Round(14f * (GUI.Scale > 0f ? GUI.Scale : 1f)));
+        int feather = (int)Math.Max(8, Math.Round(12f * (GUI.Scale > 0f ? GUI.Scale : 1f)));
+        DrawSoftDim(spriteBatch, area, holes, OverlayColor, radius, feather);
 
-        string text = ArcTerminal.T("arc.console.locked");
-        GUIFont font = GUIStyle.LargeFont ?? GUIStyle.Font;
-        Vector2 size = font.MeasureString(text);
-        if (size.X < 1f)
-        {
-            size.X = 1f;
-        }
+        string title = ArcTerminal.T("arc.console.locked");
+        ArcTerminal? owner = reactor != null ? ArcTerminal.FindConsoleOwner(reactor) : null;
+        string state = owner != null
+            ? owner.OverlayStateLine()
+            : "AUTO - target " + ArcTerminal.TargetTemperature.ToString("0") + " C";
 
-        if (size.Y < 1f)
-        {
-            size.Y = 1f;
-        }
+        GUIFont titleFont = GUIStyle.SubHeadingFont ?? GUIStyle.Font;
+        GUIFont stateFont = GUIStyle.Font ?? titleFont;
+        Vector2 titleSize = titleFont.MeasureString(title);
+        Vector2 stateSize = stateFont.MeasureString(state);
+        if (titleSize.X < 1f) { titleSize.X = 1f; }
+        if (titleSize.Y < 1f) { titleSize.Y = 1f; }
+        if (stateSize.X < 1f) { stateSize.X = 1f; }
+        if (stateSize.Y < 1f) { stateSize.Y = 1f; }
 
-        float scaleX = (area.Width * 0.85f) / size.X;
-        float scaleY = (area.Height * 0.28f) / size.Y;
-        float scale = Math.Min(scaleX, scaleY);
-        if (scale < 1.25f)
-        {
-            scale = 1.25f;
-        }
-
-        if (scale > 3f)
-        {
-            scale = 3f;
-        }
-
-        Vector2 pos = new Vector2(
-            area.X + (area.Width - size.X * scale) * 0.5f,
-            area.Y + (area.Height - size.Y * scale) * 0.5f);
-        font.DrawString(spriteBatch, text, pos, Color.Red, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+        float gap = 6f * (GUI.Scale > 0f ? GUI.Scale : 1f);
+        float blockH = titleSize.Y + gap + stateSize.Y;
+        float titleX = area.X + (area.Width - titleSize.X) * 0.5f;
+        float titleY = area.Y + (area.Height - blockH) * 0.5f;
+        float stateX = area.X + (area.Width - stateSize.X) * 0.5f;
+        float stateY = titleY + titleSize.Y + gap;
+        DrawOutlinedText(spriteBatch, titleFont, title, new Vector2(titleX, titleY), OverlayTitleColor, OverlayTitleOutline, 1f);
+        stateFont.DrawString(spriteBatch, state, new Vector2(stateX, stateY), OverlayStateColor, 0f, Vector2.Zero, 1f, SpriteEffects.None, 0f);
     }
 
-    private static void DrawFilledMinus(SpriteBatch spriteBatch, Rectangle area, Rectangle hole, Color color)
+    private static void DrawOutlinedText(SpriteBatch spriteBatch, GUIFont font, string text, Vector2 pos, Color fill, Color outline, float scale)
     {
-        if (hole.Width <= 0 || hole.Height <= 0 || !area.Intersects(hole))
+        float o = Math.Max(1f, GUI.Scale);
+        font.DrawString(spriteBatch, text, pos + new Vector2(-o, 0f), outline, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+        font.DrawString(spriteBatch, text, pos + new Vector2(o, 0f), outline, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+        font.DrawString(spriteBatch, text, pos + new Vector2(0f, -o), outline, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+        font.DrawString(spriteBatch, text, pos + new Vector2(0f, o), outline, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+        font.DrawString(spriteBatch, text, pos, fill, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+    }
+
+    private static void DrawSoftDim(SpriteBatch spriteBatch, Rectangle area, IReadOnlyList<Rectangle> holes, Color color, int radius, int feather)
+    {
+        if (area.Width < 1 || area.Height < 1)
         {
-            GUI.DrawRectangle(spriteBatch, area, color, isFilled: true);
             return;
         }
 
-        hole = Rectangle.Intersect(area, hole);
-        if (hole.Top > area.Top)
+        int maxA = color.A;
+        for (int y = area.Top; y < area.Bottom; y++)
         {
-            GUI.DrawRectangle(spriteBatch, new Rectangle(area.X, area.Y, area.Width, hole.Top - area.Top), color, isFilled: true);
+            if (!RoundedXRange(area, radius, y, out int x0, out int x1))
+            {
+                continue;
+            }
+
+            int runStart = x0;
+            int runAlpha = -1;
+            for (int x = x0; x <= x1; x++)
+            {
+                int alpha = (int)Math.Round(maxA * Coverage(x, y, area, radius, feather, holes));
+                if (alpha < 8)
+                {
+                    alpha = 0;
+                }
+                else
+                {
+                    // Quantize so neighbouring pixels batch into one rectangle.
+                    alpha = Math.Min(maxA, Math.Max(8, (alpha / 16) * 16));
+                }
+
+                if (alpha != runAlpha)
+                {
+                    if (runAlpha > 0)
+                    {
+                        GUI.DrawRectangle(
+                            spriteBatch,
+                            new Rectangle(runStart, y, x - runStart, 1),
+                            new Color(color.R, color.G, color.B, (byte)runAlpha),
+                            isFilled: true);
+                    }
+
+                    runStart = x;
+                    runAlpha = alpha;
+                }
+            }
+
+            if (runAlpha > 0)
+            {
+                GUI.DrawRectangle(
+                    spriteBatch,
+                    new Rectangle(runStart, y, x1 - runStart + 1, 1),
+                    new Color(color.R, color.G, color.B, (byte)runAlpha),
+                    isFilled: true);
+            }
+        }
+    }
+
+    private static bool RoundedXRange(Rectangle area, int radius, int y, out int x0, out int x1)
+    {
+        x0 = area.Left;
+        x1 = area.Right - 1;
+        int r = Math.Max(0, Math.Min(radius, Math.Min(area.Width, area.Height) / 2));
+        if (r <= 0)
+        {
+            return x1 >= x0;
         }
 
-        if (hole.Bottom < area.Bottom)
+        int cyTop = area.Top + r;
+        int cyBot = area.Bottom - 1 - r;
+        int dy;
+        if (y < cyTop)
         {
-            GUI.DrawRectangle(spriteBatch, new Rectangle(area.X, hole.Bottom, area.Width, area.Bottom - hole.Bottom), color, isFilled: true);
+            dy = cyTop - y;
+        }
+        else if (y > cyBot)
+        {
+            dy = y - cyBot;
+        }
+        else
+        {
+            return x1 >= x0;
         }
 
-        if (hole.Left > area.Left)
+        if (dy > r)
         {
-            GUI.DrawRectangle(spriteBatch, new Rectangle(area.X, hole.Top, hole.Left - area.X, hole.Height), color, isFilled: true);
+            return false;
         }
 
-        if (hole.Right < area.Right)
+        int dx = (int)Math.Floor(Math.Sqrt((double)r * r - (double)dy * dy));
+        x0 = area.Left + r - dx;
+        x1 = area.Right - 1 - (r - dx);
+        return x1 >= x0;
+    }
+
+    private static float Coverage(int x, int y, Rectangle area, int radius, int feather, IReadOnlyList<Rectangle> holes)
+    {
+        float edge = DistInsideRounded(area, radius, x, y);
+        if (edge <= 0f)
         {
-            GUI.DrawRectangle(spriteBatch, new Rectangle(hole.Right, hole.Top, area.Right - hole.Right, hole.Height), color, isFilled: true);
+            return 0f;
         }
+
+        float a = 1f;
+        if (edge < feather)
+        {
+            a *= edge / feather;
+        }
+
+        for (int i = 0; i < holes.Count; i++)
+        {
+            Rectangle hole = holes[i];
+            if (hole.Width <= 0 || hole.Height <= 0)
+            {
+                continue;
+            }
+
+            if (hole.Contains(x, y))
+            {
+                return 0f;
+            }
+
+            float d = DistOutside(hole, x, y);
+            if (d < feather)
+            {
+                a *= d / Math.Max(1, feather);
+            }
+        }
+
+        return a;
+    }
+
+    private static float DistInsideRounded(Rectangle area, int radius, int x, int y)
+    {
+        int r = Math.Max(0, Math.Min(radius, Math.Min(area.Width, area.Height) / 2));
+        int left = area.Left + r;
+        int right = area.Right - 1 - r;
+        int top = area.Top + r;
+        int bottom = area.Bottom - 1 - r;
+        float dx;
+        if (x < left)
+        {
+            dx = left - x;
+        }
+        else if (x > right)
+        {
+            dx = x - right;
+        }
+        else
+        {
+            dx = 0f;
+        }
+
+        float dy;
+        if (y < top)
+        {
+            dy = top - y;
+        }
+        else if (y > bottom)
+        {
+            dy = y - bottom;
+        }
+        else
+        {
+            dy = 0f;
+        }
+
+        float inset;
+        if (dx == 0f && dy == 0f)
+        {
+            inset = Math.Min(Math.Min(x - area.Left, area.Right - 1 - x), Math.Min(y - area.Top, area.Bottom - 1 - y));
+        }
+        else
+        {
+            inset = r - (float)Math.Sqrt(dx * dx + dy * dy);
+        }
+
+        return inset;
+    }
+
+    private static float DistOutside(Rectangle hole, int x, int y)
+    {
+        int cx = Math.Clamp(x, hole.Left, hole.Right - 1);
+        int cy = Math.Clamp(y, hole.Top, hole.Bottom - 1);
+        int dx = x - cx;
+        int dy = y - cy;
+        return (float)Math.Sqrt(dx * dx + dy * dy);
     }
 }
 

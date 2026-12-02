@@ -5,6 +5,11 @@ Entry format:
 Version: X.Y.Z
 – change
 
+Version: 0.0.6
+
+– The lock overlay is a lighter, softer grey with rounded corners and faded edges, so the gauges stay slightly visible. The POWER carve-out no longer uses the whole PowerButtonFrame as a hard black rectangle: only the POWER button and the small POWER led (lamp) are left open, and the hole edges are feathered so they blend. The top-right vanilla "?" help button is also excluded from both the draw and the hit-test. The "Controlled by ARC" label is smaller, with a subtle dark outline, and a second live ASCII line under it reads "AUTO - target 50 C" (Hungarian: "AUTO - cél 50 C"). The ServerEventRead save/restore patch is unchanged.
+– `tabletest` is short (well under 50 lines) and prints the width ruler last, just above the input, so it does not scroll off the screen. It still logs the computed width to F3. `table` is unchanged except that it keeps the 0.0.5 width-fitting logic.
+
 Version: 0.0.5
 
 – The lock overlay is always drawn while ARC is on and in automatic mode, not only when the cursor hovers the console. The 0.0.4 overlay was an unstyled GUIButton (style: null). A GUIButton does not draw its own background; it relies on a styled inner frame, so the dim fill and the label only showed up in the hover state, and then only as a partial rectangle over the gauges. The overlay is now a GUICustomComponent that fills a semi-transparent grey rectangle every frame, recomputes its rect from the GuiFrame plus visible children after layout, and is drawn last so it covers the whole console including the right-hand load/output graph. The "Controlled by ARC" text is larger and centred on that full rect.

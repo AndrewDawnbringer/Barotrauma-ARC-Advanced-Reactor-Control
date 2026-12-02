@@ -10,7 +10,7 @@ namespace ARC;
 
 public partial class ArcTerminal
 {
-    private const float TargetTemperature = 50f;
+    internal const float TargetTemperature = 50f;
     private const float HeatProtectReduceCelsius = 55f;
     private const float HeatProtectTripCelsius = 59f;
     private const float MeltdownProtectCelsius = 69f;

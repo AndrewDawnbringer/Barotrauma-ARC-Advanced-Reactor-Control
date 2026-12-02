@@ -113,6 +113,33 @@ public partial class ArcTerminal
     public bool SavedOverload { get => _overloadOn; set => _overloadOn = value; }
 
 
+    internal static ArcTerminal? FindConsoleOwner(Reactor reactor)
+    {
+        if (ReactorOwners.TryGetValue(reactor.Item.ID, out ArcTerminal? owner))
+        {
+            return owner;
+        }
+
+        foreach (Item item in Item.ItemList)
+        {
+            foreach (ItemComponent component in item.Components)
+            {
+                if (component is ArcTerminal terminal && (terminal.IsOwnedByThis(reactor) || terminal.IsWiredTo(reactor)))
+                {
+                    return terminal;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    internal string OverlayStateLine()
+    {
+        string temp = TargetTemperature.ToString("0", CultureInfo.InvariantCulture);
+        return T("arc.console.overlay.state", ("temp", temp));
+    }
+
     internal static bool IsReactorConsoleLocked(Reactor reactor)
     {
         if (ReactorOwners.TryGetValue(reactor.Item.ID, out ArcTerminal? owner))

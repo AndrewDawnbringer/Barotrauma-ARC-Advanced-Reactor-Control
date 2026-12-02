@@ -5,6 +5,12 @@ Entry format:
 Version: X.Y.Z
 – change
 
+Version: 0.0.9
+
+– Terminal replies no longer follow a dirtied `TextColor`. `ApplyTerminalDisplay` no longer writes the unpowered olive or a transparent flicker colour into the serialized vanilla `Terminal.TextColor` property (that is what turned untagged lines beige/grey after a later sub-editor test). `WriteLine` and the welcome always use a fixed lime (50, 205, 50). If `TextColor` is already stuck at the old ARC unpowered colour (160, 180, 120) or fully transparent, it is restored once to that prefab lime. Flicker and a broken terminal still hide the history (and the input when broken) without touching the property. The unpowered dim is dropped. Tagged status/table tones are unchanged.
+– `tabletest`'s numbered width ruler is exactly the computed max character width (it used to be max(computed+10, 60), e.g. 70, so the "7" wrapped). It is followed by one marker line of exactly that width and one of width+1 so the wrap point is visible. `table` still fits the computed width.
+– The `Reactor.ServerEventRead` save/restore patch is unchanged. A failed Harmony patch still disables the lock.
+
 Version: 0.0.8
 
 – The lock overlay is hidden entirely while the vanilla reactor "?" help layer is open (detected via `Reactor.IsInfographicVisible` and the private `infographic` frame). The help tooltips and the "Close info" button sit outside the console frame; the overlay no longer unions those children into its rect, so it does not enlarge over them.

@@ -278,7 +278,7 @@ The table shows the terminal form. On the radio, put `arc` in front of each comm
 | `help [command]` | A short list, or a detailed description of one command. | |
 | `status` | Full state, one value per line, grouped (control, reactor, rods, batteries, terminal), with a header and separator. Warnings are yellow, errors red, and OK values green when the Terminal rich-text markup is used. | |
 | `table` | The same status as an ASCII table (`+---+` borders). The terminal already uses the vanilla monospaced font (`UseMonospaceFont`). | |
-| `tabletest` | A fixed ASCII alignment sample, then the status table, so the font can be judged. | |
+| `tabletest` | A short ASCII alignment sample, then a width ruler of exactly the computed max character width, plus marker lines of that width and width+1 so wrap is visible. `table` still fits the computed width. | |
 | `on` / `off` | Master switch. When off, ARC does nothing (including protections, warnings, battery management, and docking), and the reactor console unlocks. | off |
 | `auto` / `manual` | Operating mode. | auto |
 | `fission <0-100>` | Manual mode: fission-rate setpoint. Error in automatic mode. | |

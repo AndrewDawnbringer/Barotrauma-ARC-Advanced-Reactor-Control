@@ -251,41 +251,20 @@ internal static class ArcStatusFormat
     /// </summary>
     internal static string WidthRuler(int computedWidth, int hardCap, int prefixLength)
     {
-        int span = Math.Min(hardCap, Math.Max(computedWidth + 10, 60));
+        // The numbered ruler is exactly the computed max width so it does not
+        // wrap. Marker lines of max and max+1 show the wrap point. Do not Fit
+        // those lines: they must keep their exact lengths.
+        int width = Math.Max(1, Math.Min(hardCap, computedWidth));
         var sb = new StringBuilder();
-        sb.AppendLine(Header("Width test"));
+        sb.AppendLine(Fit(Header("Width test"), width));
         sb.AppendLine(Fit(
-            "Computed max=" + computedWidth + " chars (prefix " + prefixLength + ", hard cap " + hardCap + ").",
-            hardCap));
-        sb.AppendLine("The terminal prefixes every line. Columns are numbered every 10.");
-        sb.AppendLine(BuildTensLine(span));
-        sb.AppendLine(BuildOnesLine(span));
-
-        // Keep this short: a mid length, the computed width, and one step over
-        // so wrap/clip is visible, without filling the 60-line history.
-        var lengths = new List<int>();
-        int mid = Math.Min(40, span);
-        if (mid > 0)
-        {
-            lengths.Add(mid);
-        }
-
-        if (computedWidth > 0 && computedWidth <= hardCap && computedWidth != mid)
-        {
-            lengths.Add(computedWidth);
-        }
-
-        int over = Math.Min(hardCap, computedWidth + 10);
-        if (over > 0 && over != mid && over != computedWidth)
-        {
-            lengths.Add(over);
-        }
-
-        lengths.Sort();
-        foreach (int len in lengths)
-        {
-            sb.AppendLine(BuildCountedLine(len));
-        }
+            "Computed max=" + width + " chars (prefix " + prefixLength + ", hard cap " + hardCap + ").",
+            width));
+        sb.AppendLine(Fit("The terminal prefixes every line. Columns are numbered every 10.", width));
+        sb.AppendLine(BuildTensLine(width));
+        sb.AppendLine(BuildOnesLine(width));
+        sb.AppendLine(BuildCountedLine(width));
+        sb.AppendLine(BuildCountedLine(width + 1));
 
         return sb.ToString().TrimEnd();
     }

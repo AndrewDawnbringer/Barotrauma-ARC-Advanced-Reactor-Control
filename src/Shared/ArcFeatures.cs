@@ -55,6 +55,9 @@ public partial class ArcTerminal
 #endif
     private bool _wasBroken;
     private bool _pinPrompted;
+#if CLIENT
+    private bool _textColorRestored;
+#endif
 
     internal bool RadioEnabled => _radioOn;
     // SPEC 15: saved with the submarine / campaign. Not encrypted (including the PIN).
@@ -692,7 +695,6 @@ public partial class ArcTerminal
     internal void ApplyTerminalDisplay(ItemComponent terminal)
     {
 #if CLIENT
-        bool unpowered = !HasPower;
         bool broken = Item.ConditionPercentage <= 0f;
         bool degraded = !broken && Item.ConditionPercentage < 50f;
 
@@ -711,8 +713,9 @@ public partial class ArcTerminal
         }
 
         // Vanilla Terminal is not Powered and has no HasPower/voltage gate
-        // on input or display. ARC used to hide the history and the input
-        // when unpowered; the display must stay usable for on/off/help/PIN.
+        // on input or display. Do not write into serialized Terminal.TextColor
+        // (0.0.7 unpowered olive and transparent flicker dirtied it). Flicker
+        // and a broken terminal only hide the history/input.
         bool dark = broken || _flickerDark;
         SetTerminalReadonly(terminal, broken);
 
@@ -728,13 +731,7 @@ public partial class ArcTerminal
             input.Visible = !broken;
         }
 
-        PropertyInfo? textColor = terminal.GetType().GetProperty("TextColor");
-        if (textColor != null)
-        {
-            Color powered = new Color(50, 205, 50, 255);
-            Color unpoweredColor = new Color(160, 180, 120, 255);
-            textColor.SetValue(terminal, dark ? new Color(0, 0, 0, 0) : (unpowered ? unpoweredColor : powered));
-        }
+        RestoreDirtiedTextColor(terminal);
 #endif
     }
 
@@ -747,6 +744,29 @@ public partial class ArcTerminal
     private static void SetTerminalReadonly(ItemComponent terminal, bool value)
     {
         terminal.GetType().GetProperty("Readonly")?.SetValue(terminal, value);
+    }
+
+    private void RestoreDirtiedTextColor(ItemComponent terminal)
+    {
+        if (_textColorRestored)
+        {
+            return;
+        }
+
+        _textColorRestored = true;
+        PropertyInfo? textColor = terminal.GetType().GetProperty("TextColor");
+        if (textColor?.GetValue(terminal) is not Color current)
+        {
+            return;
+        }
+
+        // Values ApplyTerminalDisplay used to write (0.0.7 / 0.0.8).
+        bool dirtied = current.A == 0
+            || (current.R == 160 && current.G == 180 && current.B == 120);
+        if (dirtied)
+        {
+            textColor.SetValue(terminal, ArcTerminal.TerminalLime);
+        }
     }
 #endif
 

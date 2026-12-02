@@ -72,6 +72,11 @@ public partial class ArcTerminal : Powered, IServerSerializable
     private int _lastSyncHash;
 #endif
 
+    // Prefab default for vanilla Terminal.TextColor. WriteLine and welcome
+    // use this instead of the live property, which ApplyTerminalDisplay
+    // used to overwrite.
+    internal static readonly Color TerminalLime = new Color(50, 205, 50, 255);
+
     public ArcTerminal(Item item, ContentXElement element)
         : base(item, element)
     {
@@ -356,8 +361,7 @@ public partial class ArcTerminal : Powered, IServerSerializable
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
         if (show != null)
         {
-            object color = _terminal.GetType().GetProperty("TextColor")?.GetValue(_terminal) ?? Color.LimeGreen;
-            show.Invoke(_terminal, new object[] { welcome, true, color, true });
+            show.Invoke(_terminal, new object[] { welcome, true, TerminalLime, true });
         }
         else
         {
@@ -523,8 +527,7 @@ public partial class ArcTerminal : Powered, IServerSerializable
             return;
         }
 
-        object color = terminal.GetType().GetProperty("TextColor")?.GetValue(terminal) ?? Color.LimeGreen;
-        object message = Activator.CreateInstance(msgType, welcome, color, true)!;
+        object message = Activator.CreateInstance(msgType, welcome, TerminalLime, true)!;
         history.Add(message);
     }
 
@@ -740,12 +743,11 @@ public partial class ArcTerminal : Powered, IServerSerializable
             "ShowOnDisplay",
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
         PropertyInfo? showMessage = _terminal.GetType().GetProperty("ShowMessage");
-        object color = _terminal.GetType().GetProperty("TextColor")?.GetValue(_terminal) ?? Color.LimeGreen;
         foreach (string line in SplitReplyLines(text))
         {
             if (show != null)
             {
-                show.Invoke(_terminal, new object[] { line, true, color, false });
+                show.Invoke(_terminal, new object[] { line, true, TerminalLime, false });
             }
             else
             {

@@ -20,3 +20,6 @@ backups/*
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# Local art drafts (layered XCF/ORA iterations): kept on disk, not committed or published
+extras/art-drafts/

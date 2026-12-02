@@ -266,7 +266,8 @@ internal static class ArcPatchServerRadio
 /// <summary>
 /// SPEC 8.2: draw a lock overlay on the reactor console while ARC is in
 /// automatic control, show the automatic lever and lamp for appearance,
-/// and leave the power button usable as the emergency shutdown (8.3).
+/// and cover the whole console, including the POWER button (8.3); the "off"
+/// terminal command releases the lock.
 /// The fuel-rod inventory stays uncovered so rods can be reloaded.
 /// </summary>
 [HarmonyPatch(typeof(Reactor), "UpdateUIElementStates")]
@@ -277,7 +278,6 @@ internal static class ArcPatchReactorUpdateUI
     private static readonly Dictionary<ushort, GUICustomComponent> Overlays = new();
     private static readonly FieldInfo? AutoTempLightField = AccessTools.Field(typeof(Reactor), "autoTempLight");
     private static readonly FieldInfo? InventoryWindowField = AccessTools.Field(typeof(Reactor), "inventoryWindow");
-    private static readonly FieldInfo? PowerLightField = AccessTools.Field(typeof(Reactor), "powerLight");
     private static readonly Color OverlayColor = new Color(88, 90, 96, 105);
     // Saturated but slightly softened red (#E04040) so the title reads on the dark plaque.
     private static readonly Color OverlayTitleColor = new Color(0xE0, 0x40, 0x40);
@@ -510,17 +510,10 @@ internal static class ArcPatchReactorUpdateUI
 
     private static List<Rectangle> OverlayHoles(Reactor reactor, GUIComponent? frame)
     {
+        // 0.0.11: the POWER button and its led are no longer carved out. In ARC
+        // auto mode the whole console, including OFF, is covered and unclickable.
+        // The "off" terminal command releases the lock instead.
         var holes = new List<Rectangle>();
-        if (reactor.PowerButton != null)
-        {
-            holes.Add(PadRect(reactor.PowerButton.Rect, 2));
-        }
-
-        if (PowerLightField?.GetValue(reactor) is GUIComponent lamp && lamp.Visible)
-        {
-            holes.Add(PadRect(lamp.Rect, 2));
-        }
-
         GUIButton? help = FindHelpButton(frame);
         if (help != null && help.Visible)
         {

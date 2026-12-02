@@ -15,6 +15,8 @@ public partial class ArcTerminal
     private const float HeatProtectTripCelsius = 59f;
     private const float MeltdownProtectCelsius = 69f;
     private const float RestartMaxCelsius = 45f;
+    // Grid-sense outage: warn immediately, cold-shutdown only after this delay.
+    private const float OutageShutdownSeconds = 10f;
     private const float CommandsPerSecond = 5f;
     private const float DegradedFollowRate = 0.5f;
     private const float LimitedTurbinePercent = 25f;
@@ -45,6 +47,8 @@ public partial class ArcTerminal
     // Starts false so a fresh `on` with the reactor already off is not a "power loss".
     private bool _wasPoweredWhileControlling;
     private bool _warnedPowerLoss;
+    private float _outageElapsed;
+    private bool _outageShutdownDone;
     private float? _outputLimitKw;
     private float _manualFission;
     private float _manualTurbine;
@@ -63,6 +67,7 @@ public partial class ArcTerminal
 
         if (!_masterOn)
         {
+            ClearControlPowerState();
             return;
         }
 
@@ -72,36 +77,8 @@ public partial class ArcTerminal
             return;
         }
 
-        if (!HasPower)
-        {
-            // Real power loss only: we previously had power while actively
-            // controlling in auto. A fresh `on` with the reactor already off
-            // (terminal never had voltage) must not warn or scram.
-            // Manual: do not hold the reactor off, so the crew can restart it.
-            bool realLoss = _wasPoweredWhileControlling && _masterOn && _autoMode && wired.Count > 0;
-            if (realLoss && !_warnedPowerLoss)
-            {
-                float t = Hottest(wired);
-                string temp = t.ToString("0", CultureInfo.InvariantCulture);
-                string msg = T("arc.warn.powerloss", ("t", temp));
-                LogEvent(T("arc.log.powerloss", ("t", temp)));
-                WriteLine(msg);
-                DebugLog(msg);
-                _warnedPowerLoss = true;
-            }
-
-            if (realLoss)
-            {
-                ColdShutdown(wired, announceBroken: false);
-            }
-
-            return;
-        }
-
-        if (_warnedPowerLoss)
-        {
-            _warnedPowerLoss = false;
-        }
+        // HasPower is grid sense only: it never gates control or commands.
+        UpdateOutage(wired, deltaTime);
 
         if (_protectionLock)
         {
@@ -162,12 +139,93 @@ public partial class ArcTerminal
         if (_autoMode)
         {
             ApplyAutomatic(owned, deltaTime, degraded: condition < 50f);
-            _wasPoweredWhileControlling = true;
+            if (HasPower)
+            {
+                _wasPoweredWhileControlling = true;
+            }
         }
         else
         {
             ApplyManual(owned, deltaTime, degraded: condition < 50f);
             _wasPoweredWhileControlling = false;
+            ResetOutageTracking();
+        }
+    }
+
+    private static string OutageSecondsText()
+    {
+        return OutageShutdownSeconds.ToString("0", CultureInfo.InvariantCulture);
+    }
+
+    private bool OwnsAny(List<Reactor> wired)
+    {
+        foreach (Reactor reactor in wired)
+        {
+            if (IsOwnedByThis(reactor))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void ResetOutageTracking()
+    {
+        _outageElapsed = 0f;
+        _warnedPowerLoss = false;
+        _outageShutdownDone = false;
+    }
+
+    private void ClearControlPowerState()
+    {
+        _wasPoweredWhileControlling = false;
+        ResetOutageTracking();
+    }
+
+    private void UpdateOutage(List<Reactor> wired, float deltaTime)
+    {
+        if (HasPower)
+        {
+            ResetOutageTracking();
+            return;
+        }
+
+        // Real outage only: ARC was actually controlling in auto with power,
+        // and still owns a wired reactor. A fresh cold start must not warn
+        // or shut down.
+        if (!_wasPoweredWhileControlling || !_autoMode || !OwnsAny(wired))
+        {
+            return;
+        }
+
+        if (!_warnedPowerLoss)
+        {
+            string seconds = OutageSecondsText();
+            string msg = T("arc.warn.powerloss", ("s", seconds));
+            LogEvent(T("arc.log.powerloss", ("s", seconds)));
+            WriteLine(msg);
+            DebugLog(msg);
+            _warnedPowerLoss = true;
+        }
+
+        if (_outageShutdownDone)
+        {
+            return;
+        }
+
+        _outageElapsed += Math.Max(deltaTime, 0f);
+        if (_outageElapsed >= OutageShutdownSeconds)
+        {
+            float t = Hottest(wired);
+            string temp = t.ToString("0", CultureInfo.InvariantCulture);
+            string seconds = OutageSecondsText();
+            string msg = T("arc.warn.powerloss.shutdown", ("s", seconds), ("t", temp));
+            LogEvent(T("arc.log.powerloss.shutdown", ("s", seconds), ("t", temp)));
+            WriteLine(msg);
+            DebugLog(msg);
+            ColdShutdown(wired, announceBroken: false);
+            _outageShutdownDone = true;
         }
     }
 
@@ -647,12 +705,6 @@ public partial class ArcTerminal
 
     private void ExecuteCommand(string cmd, string? arg, Character? user, bool fromRadio)
     {
-        if (!HasPower && !IsUnpoweredCommand(cmd))
-        {
-            WriteLine(T("arc.cmd.nopower"));
-            return;
-        }
-
         switch (cmd)
         {
             case "help":
@@ -675,6 +727,7 @@ public partial class ArcTerminal
             case "off":
                 _masterOn = false;
                 _protectionLock = false;
+                ClearControlPowerState();
                 RestoreManagedBatteries();
                 WriteLine(T("arc.cmd.off"));
                 break;
@@ -741,11 +794,6 @@ public partial class ArcTerminal
                 WriteLine(T(fromRadio ? "arc.cmd.unknown.radio" : "arc.cmd.unknown"));
                 break;
         }
-    }
-
-    private static bool IsUnpoweredCommand(string cmd)
-    {
-        return cmd is "on" or "off" or "help" or "pin" or "auto" or "manual";
     }
 
     private static readonly string[] HelpCommands =

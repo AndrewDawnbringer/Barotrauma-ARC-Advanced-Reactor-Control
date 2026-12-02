@@ -64,7 +64,7 @@ Out of scope:
    1) locking the reactor console (section 8),
    2) the client-side reactor UI (lock overlay, automatic-control lamp, lever),
    3) bot reactor operation (`ReactorBase.CrewAIOperate`, 8.6),
-   4) a broken or unpowered ARC (`arc on`, in control): keep the controlled reactors in cold shutdown and the console locked (4.3, 4.8, 8.5),
+   4) a broken ARC (`on`, in control): keep the controlled reactors in cold shutdown and the console locked; a power outage of 10 seconds or more while in automatic control does the same, then `autorestart` may restart below 45 °C (4.3, 4.8, 8.5),
    5) intercepting radio commands: `GameServer.SendChatMessage` in multiplayer, `CrewManager.AddSinglePlayerChatMessage` in single player (6.3).
 
 All of these patches live in `src/Shared/ArcHarmonyPatches.cs`. They hook game internals and must be rechecked after every game update. At runtime the plugin uses the `0Harmony.dll` that ships with the game (HarmonyX 2.16.0). The mod does not ship a copy. Local builds reference that file when `GameDir` is set; CI compiles against the HarmonyX 2.16.0 NuGet package (compile-time only).
@@ -125,10 +125,11 @@ Input names end in `_in` because pin names must be unique on an item, and ARC ha
 ### 4.3 Power supply
 
 1) `ArcTerminal` derives from `Powered`, with `powerconsumption` of 50 kW, and has a `power_in` input [verified, `ARC-ITEM-DESIGN.md` 3.1].
-2) It is considered powered when `HasPower` is true, meaning voltage has reached `MinVoltage` (0.5 by default). With `power_in` unwired, voltage is 0.
-3) If the terminal **loses power** while ARC is on (`on`) and is in **automatic** control of a reactor, the controlled reactors go into a **safe cold shutdown** (`PowerOn` off, setpoints 0). The console lock stays only while auto mode is still set; `off` or `manual` release it (8.1, 8.5). A warning is written to the terminal and the F3 console. Heat protection still applies wherever it can. The vanilla Terminal component is not `Powered` and has no voltage gate on input or display; ARC keeps the display and the input usable without power for a minimal command set (`on`, `off`, `help`, PIN/login, `auto`, and `manual`). Other commands reply "no power" in the client language. The power-loss warning and the unpowered cold shutdown run only after ARC was already controlling the reactor in automatic mode with power; they do not fire on a fresh `on` when the reactor was simply off at the start. In **manual** mode a power loss does not lock the console: the crew can still use the vanilla sliders, and ARC's protections still apply (7.5).
-4) When power returns, the reactor **does not restart on its own** unless `autorestart` is on (the default) and the reactor is below 45 °C (9.4). Otherwise restart with `restart`, under the same 45 °C rule.
-5) This is not the same as `off`: the master switch always unlocks the console (8.5), including while the terminal has no power.
+2) It is considered powered when `HasPower` is true, meaning voltage has reached `MinVoltage` (0.5 by default). With `power_in` unwired, voltage is 0. Voltage on `power_in` is used only as a grid-sense signal to detect an outage. It never gates commands or automatic control.
+3) Commands always work whether or not the terminal has voltage; there is no "no power" command reply. Automatic control also runs without voltage: on a cold, dark ship, `on` then `auto` starts the reactor (`PowerOn` on, fission and turbine targets written) the same way a hand start would.
+4) Outage handling applies only if ARC is on, in automatic mode, owns the reactor, and had already been controlling it with power present. A fresh cold start (the terminal never had voltage) just starts the reactor and does not raise an outage warning or shut down. In **manual** mode a power loss is not an ARC outage; the console stays unlocked and ARC's protections still apply (7.5).
+5) When a real outage starts, a warning is written to the terminal, the F3 console, and the log. The outage timer resets when power returns. If the outage lasts less than 10 seconds, the reactor is not shut down. If it lasts 10 seconds or more, the controlled reactors go into a safe cold shutdown (`PowerOn` off, setpoints 0) and the protection lock is set. `autorestart` (on by default) then restarts only below 45 °C (9.4), and does not wait for terminal voltage to return. The 10-second threshold is a named constant (`OutageShutdownSeconds`).
+6) The console lock stays only while auto mode and the master switch are still on; `off` or `manual` release the console lock (8.1, 8.5). An outage does not release the console lock or the protection lock. `off` always releases both (8.5), including while the terminal has no power. The vanilla Terminal component is not `Powered` and has no voltage gate on input or display; ARC keeps the display and the input usable without power.
 
 ### 4.4 Mirror wiring (reactor signals and control wires)
 
@@ -216,11 +217,11 @@ The tiers apply to the terminal's own condition (`Condition`), not the reactor's
 
 #### 4.8.2 Unpowered and broken
 
-When ARC is on and in **automatic** control of a reactor, both cases trigger a safe cold shutdown. The console lock stays only while auto mode and the master switch are still on; `off` or `manual` release it immediately (8.1, 8.5). Heat protection still applies wherever it can. They differ in how they recover and in what the display shows.
+A broken terminal still triggers an immediate safe cold shutdown. A power outage does not: voltage is only a grid-sense signal (4.3). The console lock stays only while auto mode and the master switch are still on; `off` or `manual` release it immediately (8.1, 8.5). Heat protection still applies wherever it can. They differ in how they recover and in what the display shows.
 
-1) **No power** (`on`, in automatic control, the terminal is not broken): the terminal stays usable for `on`, `off`, `help`, PIN/login, `auto`, and `manual`; other commands reply "no power". A power-loss warning is raised only if ARC was already controlling the reactor in auto with power, not when the reactor was simply off at the start. When power returns, the reactor does not restart on its own unless `autorestart` is on (the default) and the temperature is below 45 °C; otherwise `restart` is required, under the same rule.
-2) **Broken terminal** (0%): if it has power, the display shows the broken state and that a repair is needed. A quick screwdriver repair restores it; a separate `restart` is not required. If there is still no power after the repair, the unpowered rule in (1) applies. A broken terminal does not by itself keep a lock if ARC is in manual mode or off.
-3) `off` (the master switch) always unlocks the console independently of this (8.5).
+1) **No power** (`on`, in automatic control, the terminal is not broken): every command still works; there is no "no power" reply. Automatic control continues, and on a fresh cold start the reactor is started (`PowerOn` on, targets written) without an outage warning. A real outage (ARC was already controlling in auto with power, and still owns the reactor) first warns on the terminal, F3, and the log. If power returns within 10 seconds, the timer resets and the reactor is not shut down. If the outage lasts 10 seconds or more, the controlled reactors go into a safe cold shutdown and the protection lock is set. `autorestart` (on by default) then restarts only below 45 °C, without waiting for terminal voltage to return; otherwise `restart` is required, under the same rule.
+2) **Broken terminal** (0%): the display shows the broken state and that a repair is needed (the broken-state announcement still requires the terminal to have voltage so the message can be shown). A quick screwdriver repair restores it; a separate `restart` is not required. After the repair, the no-power rule in (1) applies if the terminal still has no voltage. A broken terminal does not by itself keep a lock if ARC is in manual mode or off.
+3) `off` (the master switch) always unlocks the console independently of this (8.5), and always releases the protection lock.
 
 ## 5. Access
 
@@ -278,7 +279,7 @@ The table shows the terminal form. On the radio, put `arc` in front of each comm
 | `help [command]` | A short list, or a detailed description of one command. | |
 | `status` | Full state, one value per line, grouped (control, reactor, rods, batteries, terminal), with a header and separator. Warnings are yellow, errors red, and OK values green when the Terminal rich-text markup is used. | |
 | `table` | The same status as an ASCII table (`+---+` borders). The terminal already uses the vanilla monospaced font (`UseMonospaceFont`). | |
-| `tabletest` | A short ASCII alignment sample, then a width ruler of exactly the computed max character width, plus marker lines of that width and width+1 so wrap is visible. `table` still fits the computed width. | |
+| `tabletest` | A short ASCII alignment sample (the note is wrapped to the computed width), then a width ruler of exactly that width. The intro is two short lines. Marker lines of that width and width+1 show the wrap point. All other `tabletest` lines fit the computed width. `table` still fits the computed width. | |
 | `on` / `off` | Master switch. When off, ARC does nothing (including protections, warnings, battery management, and docking), and the reactor console unlocks. | off |
 | `auto` / `manual` | Operating mode. | auto |
 | `fission <0-100>` | Manual mode: fission-rate setpoint. Error in automatic mode. | |
@@ -341,7 +342,7 @@ The cycle runs on the server, every frame (the reactor also calculates every fra
 
 1) Meltdown protection (9.3).
 2) Heat protection (9.2), including at 0% (4.8).
-3) Broken or unpowered terminal: cold shutdown (4.3, 4.8).
+3) Broken terminal: immediate cold shutdown. A real outage of 10 seconds or more: cold shutdown, then `autorestart` below 45 °C (4.3, 4.8).
 4) Limited operation, below 20% (4.8).
 5) Emergency shutdown at the reactor console (8.3).
 6) Docking automation (section 12).
@@ -470,9 +471,9 @@ Heat protection still works at the terminal's lowest condition, and stays availa
 
 ### 9.4 Protection lock and restart
 
-1) After a trip, an emergency shutdown (8.3), or power loss (4.3), the reactor does not restart on its own. ARC stays on and waits for `arc restart` (or automatic restart, if that is enabled).
+1) After a trip, an emergency shutdown (8.3), or a long power outage (10 seconds or more, 4.3), the reactor does not restart on its own. ARC stays on and waits for `arc restart` (or automatic restart, if that is enabled).
 2) `arc restart`: clears the lock and restarts, **but only if temperature is below 45 °C**. At a higher temperature the reply says to wait.
-3) `autorestart on`: after cooling, ARC restarts on its own, **also only below 45 °C**. **On** by default. After power loss, once power has returned, automatic restart works the same way, still only below 45 °C.
+3) `autorestart on`: after cooling, ARC restarts on its own, **also only below 45 °C**. **On** by default. After a long power outage, automatic restart works the same way and does **not** wait for terminal voltage to return, still only below 45 °C.
 
 ### 9.5 What protection cannot do
 
@@ -691,7 +692,7 @@ In the official item the plugin sets each lamp's `LightComponent.IsOn`. The lamp
 
 | # | Test | Expected result |
 |---|---|---|
-| 1 | Terminal without power (`on`, in automatic control) | Cold shutdown, a power-loss warning on the terminal and F3, lock stays only while auto is still set, heat protection still applies wherever it can. The terminal still accepts `on`, `off`, `help`, PIN/login, `auto`, and `manual`; other commands reply "no power". A power-loss warning and an unpowered cold shutdown occur only if ARC was already controlling the reactor in auto with power (not when the reactor was simply off at the start). When power returns there is no automatic start unless `autorestart` is on (the default) and the reactor is below 45 °C; otherwise `restart` is required. `off` always unlocks the console. In manual mode there is no lock. |
+| 1 | Terminal without power (`on`, in automatic control) | On a fresh cold start, `on` then `auto` starts the reactor (`PowerOn` on, targets written); there is no outage warning and no "no power" command reply (every command works). A real outage (ARC was already controlling in auto with power) warns on the terminal, F3, and the log; under 10 seconds the reactor stays running and the timer resets when power returns; at 10 seconds or more there is a cold shutdown and the protection lock is set. `autorestart` (on by default) then restarts only below 45 °C, without waiting for terminal voltage. The console lock stays only while auto is still set; `off` always unlocks the console and releases the protection lock. In manual mode there is no console lock. Heat protection still applies wherever it can. |
 | 2 | A missing wire (each of the 10 in turn) | The display and `arc status` name it exactly, and there is no control. |
 | 3 | Automatic mode, load steps | Temperature around 47 to 53 °C, voltage around 1. |
 | 4 | Two reactors (5000 + 3000 kW) | The same turbine percentage, proportional split. |

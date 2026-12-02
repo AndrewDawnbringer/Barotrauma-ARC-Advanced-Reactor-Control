@@ -5,6 +5,13 @@ Entry format:
 Version: X.Y.Z
 – change
 
+Version: 0.0.10
+
+– The ARC no longer depends on terminal power. Every command works without voltage (the "No power." / "Nincs áram." command reply and the unpowered allow-list are gone). Automatic control also runs without voltage: on a cold, dark ship, `auto` starts the reactor (`PowerOn` on, fission and turbine targets) the same way a hand start would. The terminal still draws 50 kW with the same `minvoltage`; `power_in` is used only as grid sense to detect an outage, never to gate commands or control.
+– A real outage is recognized only when ARC was already controlling in automatic mode with power (master on, auto, owning the reactor). A fresh cold start does not warn or shut down. A short outage (under 10 seconds) writes a warning to the terminal, F3, and the log, and does not shut the reactor down; the timer resets when power returns. If the outage lasts 10 seconds or more, the existing cold shutdown runs, then `autorestart` (on by default) restarts only below 45 C, without waiting for terminal voltage to return. The console lock and the protection lock stay in auto during an outage; `off` always releases both. Manual mode still does not lock the console.
+– `tabletest`: the width-ruler intro is two lines ("The terminal prefixes every line." and "Columns are numbered every 10."). The alignment-sample note is shortened and wrapped so no line exceeds the computed width (except the intentional width+1 wrap marker).
+– The `Reactor.ServerEventRead` save/restore patch is unchanged. A failed Harmony patch still disables the lock.
+
 Version: 0.0.9
 
 – Terminal replies no longer follow a dirtied `TextColor`. `ApplyTerminalDisplay` no longer writes the unpowered olive or a transparent flicker colour into the serialized vanilla `Terminal.TextColor` property (that is what turned untagged lines beige/grey after a later sub-editor test). `WriteLine` and the welcome always use a fixed lime (50, 205, 50). If `TextColor` is already stuck at the old ARC unpowered colour (160, 180, 120) or fully transparent, it is restored once to that prefab lime. Flicker and a broken terminal still hide the history (and the input when broken) without touching the property. The unpowered dim is dropped. Tagged status/table tones are unchanged.

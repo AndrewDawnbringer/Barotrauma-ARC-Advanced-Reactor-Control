@@ -10,7 +10,6 @@
   <arc.welcome>ARC - Advanced Reactor Control. Parancsok: "help".</arc.welcome>
   <arc.status.noreactor>Nincs reaktorkapcsolat.</arc.status.noreactor>
   <arc.status.nopower>Nincs áram.</arc.status.nopower>
-  <arc.cmd.nopower>Nincs áram.</arc.cmd.nopower>
   <arc.status.header>ARC {master} / {mode}. Reaktorok: {n}.</arc.status.header>
   <arc.status.reactor>Reaktor {n}: T={t} C  hasadás={f}%  turbina={u}%  üzemanyag={fuel}  kondíció={c}%</arc.status.reactor>
   <arc.status.tripped>A védelmirögzítés aktív. 45 C alatt írd be: "restart".</arc.status.tripped>
@@ -89,7 +88,8 @@
   <arc.cmd.light.off>A riasztófény ki van kapcsolva.</arc.cmd.light.off>
   <arc.log.empty>Még nincs esemény.</arc.log.empty>
   <arc.log.scram>SCRAM: hőmérséklet {t} C</arc.log.scram>
-  <arc.log.powerloss>Áramszünet: reaktor leállítva {t} C-on</arc.log.powerloss>
+  <arc.log.powerloss>Áramszünet észlelve; leállítás {s} s után, ha nincs áram</arc.log.powerloss>
+  <arc.log.powerloss.shutdown>Áramszünet: reaktor leállítva {s} s után, {t} C-on</arc.log.powerloss.shutdown>
   <arc.log.restart>Újraindítás 45 C alatt</arc.log.restart>
   <arc.log.emergency>Vészleállítás, {n}. reaktor.</arc.log.emergency>
   <arc.log.pinfail>Sikertelen PIN-próba.</arc.log.pinfail>
@@ -97,7 +97,8 @@
   <arc.fuel.rod>[FIGYELMEZTETÉS] A(z) {n}. reaktor {r}. rúdja: {x}% van hátra.</arc.fuel.rod>
   <arc.warn.reactorcond>[FIGYELMEZTETÉS] A(z) {n}. reaktor kondíciója {x}%.</arc.warn.reactorcond>
   <arc.warn.overload>[FIGYELMEZTETÉS] Túlterhelés: a terhelés nagyobb, mint amit a reaktorok és az akkumulátorok el tudnak látni.</arc.warn.overload>
-  <arc.warn.powerloss>[FIGYELMEZTETÉS] Áramszünet: a reaktor le lett állítva.</arc.warn.powerloss>
+  <arc.warn.powerloss>[FIGYELMEZTETÉS] Áramszünet észlelve. A reaktor leáll, ha {s} másodpercen belül nem tér vissza az áram.</arc.warn.powerloss>
+  <arc.warn.powerloss.shutdown>[FIGYELMEZTETÉS] Áramszünet: a reaktor {s} másodperc után le lett állítva.</arc.warn.powerloss.shutdown>
   <arc.warn.patchfailed>[FIGYELMEZTETÉS] ARC kompatibilitás: a(z) {patch} patch sikertelen, a zár kikapcsolva.</arc.warn.patchfailed>
   <arc.cond.repaired>A terminál meg van javítva. Az automatikus vezérlés ismét elérhető.</arc.cond.repaired>
   <arc.status.terminal>ARC terminál kondíciója: {x}%.</arc.status.terminal>
@@ -213,7 +214,7 @@
   <arc.status.title>ARC ÁLLAPOT</arc.status.title>
   <arc.help.title>ARC SÚGÓ</arc.help.title>
   <arc.tabletest.title>ARC TÁBLA TESZT</arc.tabletest.title>
-  <arc.tabletest.note>Rögzített igazítási minta. A terminál a játék saját rögzített szélességű betűjét használja (UseMonospaceFont). Minden sor elejére a Terminal maga kiírja: "ARC&gt; ".</arc.tabletest.note>
+  <arc.tabletest.note>Rögzített igazítási minta.&#10;A játék saját rögzített szélességű betűje (UseMonospaceFont).&#10;A Terminal minden sor elejére kiírja: "ARC&gt; ".</arc.tabletest.note>
   <arc.lbl.control>Vezérlés</arc.lbl.control>
   <arc.lbl.reactor>Reaktor</arc.lbl.reactor>
   <arc.lbl.reactors>Reaktorok</arc.lbl.reactors>

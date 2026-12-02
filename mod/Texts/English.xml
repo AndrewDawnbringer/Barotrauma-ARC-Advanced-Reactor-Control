@@ -10,7 +10,6 @@
   <arc.welcome>ARC - Advanced Reactor Control. Type "help" for commands.</arc.welcome>
   <arc.status.noreactor>No reactor connection.</arc.status.noreactor>
   <arc.status.nopower>No power.</arc.status.nopower>
-  <arc.cmd.nopower>No power.</arc.cmd.nopower>
   <arc.status.header>ARC {master} / {mode}. Reactors: {n}.</arc.status.header>
   <arc.status.reactor>Reactor {n}: T={t} C  fission={f}%  turbine={u}%  fuel={fuel}  condition={c}%</arc.status.reactor>
   <arc.status.tripped>Protection lock is active. Type "restart" when temperature is below 45 C.</arc.status.tripped>
@@ -89,7 +88,8 @@
   <arc.cmd.light.off>Alarm light is off.</arc.cmd.light.off>
   <arc.log.empty>No events yet.</arc.log.empty>
   <arc.log.scram>SCRAM: temperature {t} C</arc.log.scram>
-  <arc.log.powerloss>Power loss: reactor shut down at {t} C</arc.log.powerloss>
+  <arc.log.powerloss>Power loss detected; shutdown in {s} s if power does not return</arc.log.powerloss>
+  <arc.log.powerloss.shutdown>Power loss: reactor shut down after {s} s at {t} C</arc.log.powerloss.shutdown>
   <arc.log.restart>Restart below 45 C</arc.log.restart>
   <arc.log.emergency>Emergency shutdown, reactor {n}.</arc.log.emergency>
   <arc.log.pinfail>Failed PIN attempt.</arc.log.pinfail>
@@ -97,7 +97,8 @@
   <arc.fuel.rod>[WARNING] Reactor {n}, rod {r}: {x}% left.</arc.fuel.rod>
   <arc.warn.reactorcond>[WARNING] Reactor {n} condition {x}%.</arc.warn.reactorcond>
   <arc.warn.overload>[WARNING] Overload: the load is higher than the reactors and batteries can supply.</arc.warn.overload>
-  <arc.warn.powerloss>[WARNING] Power loss: the reactor was shut down.</arc.warn.powerloss>
+  <arc.warn.powerloss>[WARNING] Power loss detected. The reactor will shut down if power is not restored within {s} seconds.</arc.warn.powerloss>
+  <arc.warn.powerloss.shutdown>[WARNING] Power loss: the reactor was shut down after {s} seconds.</arc.warn.powerloss.shutdown>
   <arc.warn.patchfailed>[WARNING] ARC compatibility: patch {patch} failed, lock disabled.</arc.warn.patchfailed>
   <arc.cond.repaired>The terminal has been repaired. Automatic control is available again.</arc.cond.repaired>
   <arc.status.terminal>ARC terminal condition: {x}%.</arc.status.terminal>
@@ -214,7 +215,7 @@
   <arc.status.title>ARC STATUS</arc.status.title>
   <arc.help.title>ARC HELP</arc.help.title>
   <arc.tabletest.title>ARC TABLE TEST</arc.tabletest.title>
-  <arc.tabletest.note>Fixed alignment sample. The terminal font is the vanilla monospaced font (UseMonospaceFont). Every line is also prefixed with "ARC&gt; " by the Terminal itself.</arc.tabletest.note>
+  <arc.tabletest.note>Fixed alignment sample.&#10;The font is vanilla monospace (UseMonospaceFont).&#10;The Terminal prefixes every line with "ARC&gt; ".</arc.tabletest.note>
   <arc.lbl.control>Control</arc.lbl.control>
   <arc.lbl.reactor>Reactor</arc.lbl.reactor>
   <arc.lbl.reactors>Reactors</arc.lbl.reactors>

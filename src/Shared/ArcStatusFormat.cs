@@ -245,6 +245,74 @@ internal static class ArcStatusFormat
     }
 
     /// <summary>
+    /// Word-wrap <paramref name="text"/> so no returned line exceeds
+    /// <paramref name="maxWidth"/>. Existing newlines start a new paragraph.
+    /// Words longer than the width are split.
+    /// </summary>
+    internal static List<string> WrapParagraph(string text, int maxWidth)
+    {
+        var lines = new List<string>();
+        if (maxWidth <= 0)
+        {
+            return lines;
+        }
+
+        if (string.IsNullOrEmpty(text))
+        {
+            lines.Add("");
+            return lines;
+        }
+
+        string normalized = text.Replace("\r\n", "\n").Replace('\r', '\n');
+        string[] paragraphs = normalized.Split('\n');
+
+        for (int p = 0; p < paragraphs.Length; p++)
+        {
+            string paragraph = paragraphs[p].Trim();
+            if (paragraph.Length == 0)
+            {
+                lines.Add("");
+                continue;
+            }
+
+            string[] words = paragraph.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            var line = new StringBuilder();
+            foreach (string word in words)
+            {
+                int index = 0;
+                while (index < word.Length)
+                {
+                    int take = Math.Min(maxWidth, word.Length - index);
+                    string piece = word.Substring(index, take);
+                    index += take;
+                    if (line.Length == 0)
+                    {
+                        line.Append(piece);
+                    }
+                    else if (line.Length + 1 + piece.Length <= maxWidth)
+                    {
+                        line.Append(' ');
+                        line.Append(piece);
+                    }
+                    else
+                    {
+                        lines.Add(line.ToString());
+                        line.Clear();
+                        line.Append(piece);
+                    }
+                }
+            }
+
+            if (line.Length > 0)
+            {
+                lines.Add(line.ToString());
+            }
+        }
+
+        return lines;
+    }
+
+    /// <summary>
     /// A ruler so the in-game terminal width (wrap / clip) can be read off
     /// the screen. Lines are exactly N characters of our text; the Terminal
     /// still prefixes each displayed line with LineStartSymbol (ARC&gt; ).
@@ -260,7 +328,8 @@ internal static class ArcStatusFormat
         sb.AppendLine(Fit(
             "Computed max=" + width + " chars (prefix " + prefixLength + ", hard cap " + hardCap + ").",
             width));
-        sb.AppendLine(Fit("The terminal prefixes every line. Columns are numbered every 10.", width));
+        sb.AppendLine(Fit("The terminal prefixes every line.", width));
+        sb.AppendLine(Fit("Columns are numbered every 10.", width));
         sb.AppendLine(BuildTensLine(width));
         sb.AppendLine(BuildOnesLine(width));
         sb.AppendLine(BuildCountedLine(width));
@@ -393,7 +462,10 @@ internal static class ArcStatusFormat
         var sb = new StringBuilder();
         sb.AppendLine(Fit(Header(ArcTerminal.T("arc.tabletest.title")), maxWidth));
         sb.AppendLine(Fit(Separator(), maxWidth));
-        sb.AppendLine(Fit(ArcTerminal.T("arc.tabletest.note"), maxWidth));
+        foreach (string noteLine in WrapParagraph(ArcTerminal.T("arc.tabletest.note"), maxWidth))
+        {
+            sb.AppendLine(Fit(noteLine, maxWidth));
+        }
         AppendBlank(sb);
         sb.AppendLine(Fit("11111111112222222222333333333344444444445555555555", maxWidth));
         sb.AppendLine(Fit("12345678901234567890123456789012345678901234567890", maxWidth));

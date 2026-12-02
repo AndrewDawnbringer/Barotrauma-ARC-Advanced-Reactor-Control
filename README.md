@@ -48,7 +48,7 @@ Line endings are left unchanged on purpose (`.gitattributes`: `* -text`, `core.a
 
 On the terminal, type unprefixed commands (`help`, `status`, `on`, `table`, `tabletest`, `log`). On the radio, the `arc` prefix is required (`arc status`, `arc log`). `status` is the default layout; `table` prints an ASCII table fitted to the terminal's measured width; `tabletest` prints a short monospaced sample and a width ruler last (just above the input) so wrap/clip can be judged. `log` prints the last interventions with in-round game time.
 
-The reactor-console lock and overlay exist only in ARC automatic mode while the master switch is on. In manual mode the vanilla sliders stay free; ARC's protections still apply. `off` always releases the lock, including when the ship has no power. Without power the terminal still accepts `on`, `off`, `help`, PIN/login, `auto`, and `manual`; other commands reply "no power". Automatic restart after a trip or a power-loss shutdown is on by default, and still only runs below 45 C. See SPEC section 6 for the full list.
+The reactor-console lock and overlay exist only in ARC automatic mode while the master switch is on. In manual mode the vanilla sliders stay free; ARC's protections still apply. `off` always releases the lock, including when the ship has no power. Commands always work without terminal power; there is no "no power" command reply. Automatic mode can start a cold reactor on a dark ship the same way a hand start would. A short grid outage (under 10 seconds) only warns; after 10 seconds the reactor is cold-shut down, and automatic restart (on by default) then runs only below 45 C, without waiting for the terminal to be powered again. See SPEC section 6 for the full list.
 
 ## Why is this repository public?
 

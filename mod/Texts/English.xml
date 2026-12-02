@@ -22,7 +22,6 @@
   <arc.cond.degraded>[WARNING] ARC terminal at {x}%. Control is slower and less precise.</arc.cond.degraded>
   <arc.cond.reduced>[WARNING] ARC terminal at {x}%. Safe idle only, limited output.</arc.cond.reduced>
   <arc.cond.broken>[ALERT] ARC terminal broken. Reactors in cold shutdown. Repair with a screwdriver.</arc.cond.broken>
-  <arc.cmd.help>Commands: help, status, on, off, auto, manual, fission, turbine, limit, hp, restart, autorestart, fuelwarn, cond, overload, battery, pin, lockdown, chat, radio, alarm, light, log, table, tabletest.&#10;Type "help &lt;command&gt;" for one command.</arc.cmd.help>
   <arc.cmd.unknown>Unknown command. Type "help" for the list.</arc.cmd.unknown>
   <arc.cmd.badinput>Could not read that. {hint}</arc.cmd.badinput>
   <arc.cmd.on>ARC is on.</arc.cmd.on>
@@ -117,11 +116,7 @@
   <arc.help.light>Alarm light on or off.</arc.help.light>
   <arc.help.log>The last n events. Default 10, at most 50.</arc.help.log>
 
-  <arc.cmd.help.radio>Commands: arc help, arc status, arc on, arc off, arc auto, arc manual, arc fission, arc turbine, arc limit, arc hp, arc restart, arc autorestart,&#10;arc fuelwarn, arc cond, arc overload, arc battery, arc pin, arc lockdown, arc chat, arc radio, arc alarm, arc light, arc log, arc table, arc tabletest.&#10;Type "arc help &lt;command&gt;" for one command.</arc.cmd.help.radio>
   <arc.cmd.unknown.radio>Unknown command. Type "arc help" for the list.</arc.cmd.unknown.radio>
-  <arc.help.fmt.usage>Usage: {u}</arc.help.fmt.usage>
-  <arc.help.fmt.example>Example: {e}</arc.help.fmt.example>
-  <arc.help.fmt.values>Allowed: {v}</arc.help.fmt.values>
   <arc.help.help>help lists the commands; help &lt;command&gt; describes one command.</arc.help.help>
   <arc.help.help.radio>arc help lists the commands; arc help &lt;command&gt; describes one command. The arc prefix is required on the radio.</arc.help.help.radio>
   <arc.help.status.desc>Shows the master switch, mode, protections, wiring, and each wired reactor and battery.</arc.help.status.desc>
@@ -249,14 +244,85 @@
   <arc.fuel.rod.ok>OK, condition {x}%</arc.fuel.rod.ok>
   <arc.fuel.rod.low>LOW, condition {x}%</arc.fuel.rod.low>
   <arc.fuel.rod.empty>empty</arc.fuel.rod.empty>
-  <arc.help.table.desc>Prints the same status as an ASCII table so you can judge the monospaced font.</arc.help.table.desc>
+  <arc.help.table.desc>Same as status. Kept so the old habit still works.</arc.help.table.desc>
   <arc.help.table.usage>{p}table</arc.help.table.usage>
   <arc.help.table.example>{p}table</arc.help.table.example>
-  <arc.help.table.values>No parameters. status remains the default layout.</arc.help.table.values>
-  <arc.help.tabletest.desc>Prints a fixed ASCII alignment sample, then the status as a table.</arc.help.tabletest.desc>
+  <arc.help.table.values>No parameters.</arc.help.table.values>
+  <arc.help.tabletest.desc>Prints a fixed ASCII alignment and colour sample, then the width ruler.</arc.help.tabletest.desc>
   <arc.help.tabletest.usage>{p}tabletest</arc.help.tabletest.usage>
   <arc.help.tabletest.example>{p}tabletest</arc.help.tabletest.example>
   <arc.help.tabletest.values>No parameters.</arc.help.tabletest.values>
+  <arc.tag.warning>[WARNING]</arc.tag.warning>
+  <arc.tag.alert>[ALERT]</arc.tag.alert>
+  <arc.output.cut>... output cut at the line limit.</arc.output.cut>
+  <arc.val.on>on</arc.val.on>
+  <arc.val.off>off</arc.val.off>
+  <arc.val.auto>auto</arc.val.auto>
+  <arc.val.manual>manual</arc.val.manual>
+  <arc.val.ok>ok</arc.val.ok>
+  <arc.val.nopower>none</arc.val.nopower>
+  <arc.val.same>same</arc.val.same>
+  <arc.val.other>other</arc.val.other>
+  <arc.col.master>Master</arc.col.master>
+  <arc.col.mode>Mode</arc.col.mode>
+  <arc.col.hp>HeatP</arc.col.hp>
+  <arc.col.restart>Restart</arc.col.restart>
+  <arc.col.power>Power</arc.col.power>
+  <arc.col.term>Term</arc.col.term>
+  <arc.col.reactor>#</arc.col.reactor>
+  <arc.col.temp>Temp</arc.col.temp>
+  <arc.col.fission>Fis</arc.col.fission>
+  <arc.col.turbine>Turb</arc.col.turbine>
+  <arc.col.fuel>Fuel</arc.col.fuel>
+  <arc.col.cond>Cond</arc.col.cond>
+  <arc.col.battery>Battery</arc.col.battery>
+  <arc.col.charge>Charge</arc.col.charge>
+  <arc.col.grid>Grid</arc.col.grid>
+  <arc.col.topic>Topic</arc.col.topic>
+  <arc.col.commands>Commands</arc.col.commands>
+  <arc.col.command>Command</arc.col.command>
+  <arc.col.what>What</arc.col.what>
+  <arc.col.about>About</arc.col.about>
+  <arc.col.usage>Usage</arc.col.usage>
+  <arc.col.example>Example</arc.col.example>
+  <arc.col.values>Values</arc.col.values>
+  <arc.col.item>Item</arc.col.item>
+  <arc.col.text>Text</arc.col.text>
+  <arc.col.time>Time</arc.col.time>
+  <arc.col.event>Event</arc.col.event>
+  <arc.help.topic.control>control</arc.help.topic.control>
+  <arc.help.topic.safety>safety</arc.help.topic.safety>
+  <arc.help.topic.access>access</arc.help.topic.access>
+  <arc.help.topic.alerts>alerts</arc.help.topic.alerts>
+  <arc.help.topic.info>info</arc.help.topic.info>
+  <arc.help.footer>Type "help &lt;topic&gt;" or "help &lt;command&gt;" for details.</arc.help.footer>
+  <arc.help.footer.radio>Type "arc help &lt;topic&gt;" or "arc help &lt;command&gt;" for details.</arc.help.footer.radio>
+  <arc.log.trimmed>Showing the last {shown} of {total} events (line limit).</arc.log.trimmed>
+  <arc.help.help.brief>List the commands, or describe one.</arc.help.help.brief>
+  <arc.help.status.brief>Show ARC, reactors, rods, batteries.</arc.help.status.brief>
+  <arc.help.table.brief>Same as status (kept for habit).</arc.help.table.brief>
+  <arc.help.tabletest.brief>Alignment and colour sample, ruler.</arc.help.tabletest.brief>
+  <arc.help.on.brief>Turn ARC on (default off).</arc.help.on.brief>
+  <arc.help.off.brief>Turn ARC off; unlocks the console.</arc.help.off.brief>
+  <arc.help.auto.brief>Automatic mode (default).</arc.help.auto.brief>
+  <arc.help.manual.brief>Manual mode; console not locked.</arc.help.manual.brief>
+  <arc.help.fission.brief>Manual: fission rate 0-100.</arc.help.fission.brief>
+  <arc.help.turbine.brief>Manual: turbine output 0-100.</arc.help.turbine.brief>
+  <arc.help.limit.brief>Cap total output in kW, or off.</arc.help.limit.brief>
+  <arc.help.hp.brief>Heat protection on or off.</arc.help.hp.brief>
+  <arc.help.restart.brief>Clear a trip or shutdown, below 45 C.</arc.help.restart.brief>
+  <arc.help.autorestart.brief>Restart by itself below 45 C.</arc.help.autorestart.brief>
+  <arc.help.fuelwarn.brief>Per-rod fuel warning, 1-50 %.</arc.help.fuelwarn.brief>
+  <arc.help.cond.brief>Reactor condition warning, 0-100 %.</arc.help.cond.brief>
+  <arc.help.overload.brief>Overload warning on or off.</arc.help.overload.brief>
+  <arc.help.battery.brief>Battery management and priority.</arc.help.battery.brief>
+  <arc.help.pin.brief>Captain: set or clear the 4-digit PIN.</arc.help.pin.brief>
+  <arc.help.lockdown.brief>Captain: lock the terminal commands.</arc.help.lockdown.brief>
+  <arc.help.chat.brief>ARC chat messages on or off.</arc.help.chat.brief>
+  <arc.help.radio.brief>Accept or refuse radio commands.</arc.help.radio.brief>
+  <arc.help.alarm.brief>Alarm sound on, off, or test.</arc.help.alarm.brief>
+  <arc.help.light.brief>Alarm light on or off.</arc.help.light.brief>
+  <arc.help.log.brief>Show the last events (default 10).</arc.help.log.brief>
 </infotexts>
 
 

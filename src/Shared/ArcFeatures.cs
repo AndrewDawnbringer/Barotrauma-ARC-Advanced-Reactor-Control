@@ -1233,7 +1233,7 @@ public partial class ArcTerminal
         int n = 10;
         if (!string.IsNullOrEmpty(arg) && (!int.TryParse(arg, out n) || n < 1))
         {
-            WriteLine(T("arc.cmd.badinput", ("hint", "Use a number, for example log 10.")));
+            WriteLine(T("arc.cmd.badinput", ("hint", "Use a number, for example log 10.")), ArcStatusFormat.Tone.Error);
             return;
         }
 
@@ -1245,20 +1245,7 @@ public partial class ArcTerminal
             return;
         }
 
-        int width = Math.Max(24, GetTableLineWidth());
-        width = Math.Min(width, 200);
-        var sb = new StringBuilder();
-        foreach (var (time, text) in _log.GetRange(_log.Count - n, n))
-        {
-            string line = time + " " + text;
-            if (line.Length > width)
-            {
-                line = line.Substring(0, Math.Max(1, width - 3)) + "...";
-            }
-
-            sb.AppendLine(line);
-        }
-
-        WriteLine(sb.ToString().TrimEnd());
+        Layout lay = CurrentLayout();
+        WriteOutput("log", ArcOutput.BuildLog(_log.GetRange(_log.Count - n, n), lay, T), lay);
     }
 }

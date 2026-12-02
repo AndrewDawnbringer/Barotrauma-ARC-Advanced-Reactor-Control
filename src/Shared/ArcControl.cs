@@ -643,12 +643,12 @@ public partial class ArcTerminal
         }
         if (_lockdown && lockdownOff && !HasCaptainCard(user))
         {
-            WriteLine(T("arc.access.captain"));
+            WriteLine(T("arc.access.captain"), ArcStatusFormat.Tone.Error);
             return;
         }
         if (!lockdownOff && !MayAccess(user, out string accessReply, fromRadio))
         {
-            WriteLine(accessReply);
+            WriteLine(accessReply, ArcStatusFormat.Tone.Error);
             return;
         }
 
@@ -659,7 +659,7 @@ public partial class ArcTerminal
         }
         if (_commandTimes.Count >= CommandsPerSecond)
         {
-            WriteLine(T("arc.cmd.ratelimit"));
+            WriteLine(T("arc.cmd.ratelimit"), ArcStatusFormat.Tone.Error);
             return;
         }
         _commandTimes.Enqueue(now);
@@ -721,7 +721,7 @@ public partial class ArcTerminal
                 break;
             case "on":
                 _masterOn = true;
-                WriteLine(T("arc.cmd.on"));
+                WriteLine(T("arc.cmd.on"), ArcStatusFormat.Tone.Ok);
                 ReportRodsAfterOn();
                 break;
             case "off":
@@ -729,7 +729,7 @@ public partial class ArcTerminal
                 _protectionLock = false;
                 ClearControlPowerState();
                 RestoreManagedBatteries();
-                WriteLine(T("arc.cmd.off"));
+                WriteLine(T("arc.cmd.off"), ArcStatusFormat.Tone.Warn);
                 break;
             case "auto":
                 _autoMode = true;
@@ -791,61 +791,29 @@ public partial class ArcTerminal
                 WriteLog(arg);
                 break;
             default:
-                WriteLine(T(fromRadio ? "arc.cmd.unknown.radio" : "arc.cmd.unknown"));
+                WriteLine(T(fromRadio ? "arc.cmd.unknown.radio" : "arc.cmd.unknown"), ArcStatusFormat.Tone.Error);
                 break;
         }
     }
 
-    private static readonly string[] HelpCommands =
-    {
-        "help", "status", "table", "tabletest", "on", "off", "auto", "manual", "fission", "turbine",
-        "limit", "hp", "restart", "autorestart", "fuelwarn", "cond", "overload",
-        "battery", "pin", "lockdown", "chat", "radio", "alarm", "light", "log",
-    };
-
     private void WriteHelp(string? name, bool fromRadio)
     {
-        if (string.IsNullOrEmpty(name))
+        Layout lay = CurrentLayout();
+        List<string>? lines = ArcOutput.BuildHelp(name, fromRadio, lay, T);
+        if (lines == null)
         {
-            WriteLine(ArcStatusFormat.Header(T("arc.help.title")));
-            WriteLine(ArcStatusFormat.Separator());
-            WriteLine(T(fromRadio ? "arc.cmd.help.radio" : "arc.cmd.help"));
+            WriteLine(T(fromRadio ? "arc.cmd.unknown.radio" : "arc.cmd.unknown"), ArcStatusFormat.Tone.Error);
             return;
         }
 
-        string cmd = name.Trim().ToLowerInvariant();
-        if (cmd == "help")
-        {
-            WriteLine(T(fromRadio ? "arc.help.help.radio" : "arc.help.help"));
-            return;
-        }
-
-        if (Array.IndexOf(HelpCommands, cmd) < 0)
-        {
-            WriteLine(T(fromRadio ? "arc.cmd.unknown.radio" : "arc.cmd.unknown"));
-            return;
-        }
-
-        string descKey = "arc.help." + cmd + ".desc";
-        string desc = T(descKey);
-        if (desc == descKey)
-        {
-            WriteLine(T(fromRadio ? "arc.cmd.unknown.radio" : "arc.cmd.unknown"));
-            return;
-        }
-
-        string prefix = fromRadio ? "arc " : "";
-        WriteLine(desc);
-        WriteLine(T("arc.help.fmt.usage", ("u", T("arc.help." + cmd + ".usage", ("p", prefix)))));
-        WriteLine(T("arc.help.fmt.example", ("e", T("arc.help." + cmd + ".example", ("p", prefix)))));
-        WriteLine(T("arc.help.fmt.values", ("v", T("arc.help." + cmd + ".values"))));
+        WriteOutput(string.IsNullOrWhiteSpace(name) ? "help" : "help " + name.Trim(), lines, lay);
     }
 
     private void SetManual(string what, string? arg, ref float target)
     {
         if (_autoMode)
         {
-            WriteLine(T("arc.cmd.needmanual"));
+            WriteLine(T("arc.cmd.needmanual"), ArcStatusFormat.Tone.Error);
             return;
         }
         if (string.IsNullOrEmpty(arg))
@@ -855,7 +823,7 @@ public partial class ArcTerminal
         }
         if (!TryParseNumber(arg, out float value) || value < 0f || value > 100f)
         {
-            WriteLine(T("arc.cmd.badinput", ("hint", "Use a number from 0 to 100.")));
+            WriteLine(T("arc.cmd.badinput", ("hint", "Use a number from 0 to 100.")), ArcStatusFormat.Tone.Error);
             return;
         }
         target = value;
@@ -879,7 +847,7 @@ public partial class ArcTerminal
         }
         if (!TryParseNumber(arg, out float value) || value < 0f)
         {
-            WriteLine(T("arc.cmd.badinput", ("hint", "Use a kW value, or off.")));
+            WriteLine(T("arc.cmd.badinput", ("hint", "Use a kW value, or off.")), ArcStatusFormat.Tone.Error);
             return;
         }
         _outputLimitKw = value;
@@ -905,31 +873,31 @@ public partial class ArcTerminal
             WriteLine(T(offKey));
             return;
         }
-        WriteLine(T("arc.cmd.badinput", ("hint", "Use on or off.")));
+        WriteLine(T("arc.cmd.badinput", ("hint", "Use on or off.")), ArcStatusFormat.Tone.Error);
     }
 
     private void DoRestart()
     {
         if (!_masterOn)
         {
-            WriteLine(T("arc.cmd.needon"));
+            WriteLine(T("arc.cmd.needon"), ArcStatusFormat.Tone.Error);
             return;
         }
         if (!_protectionLock)
         {
-            WriteLine(T("arc.cmd.restart.none"));
+            WriteLine(T("arc.cmd.restart.none"), ArcStatusFormat.Tone.Warn);
             return;
         }
         float t = Hottest(GetWiredReactors());
         if (t >= RestartMaxCelsius)
         {
-            WriteLine(T("arc.cmd.restart.wait", ("t", t.ToString("0", CultureInfo.InvariantCulture))));
+            WriteLine(T("arc.cmd.restart.wait", ("t", t.ToString("0", CultureInfo.InvariantCulture))), ArcStatusFormat.Tone.Warn);
             return;
         }
         _protectionLock = false;
         _warnedBroken = false;
         LogEvent(T("arc.log.restart"));
-        WriteLine(T("arc.cmd.restart.ok"));
+        WriteLine(T("arc.cmd.restart.ok"), ArcStatusFormat.Tone.Ok);
     }
 
     private void SetThreshold(string? arg, ref float value, float min, float max, string key, string suffix)
@@ -941,7 +909,7 @@ public partial class ArcTerminal
         }
         if (!TryParseNumber(arg, out float parsed) || parsed < min || parsed > max)
         {
-            WriteLine(T("arc.cmd.badinput", ("hint", "Use a number from " + min.ToString("0", CultureInfo.InvariantCulture) + " to " + max.ToString("0", CultureInfo.InvariantCulture) + ".")));
+            WriteLine(T("arc.cmd.badinput", ("hint", "Use a number from " + min.ToString("0", CultureInfo.InvariantCulture) + " to " + max.ToString("0", CultureInfo.InvariantCulture) + ".")), ArcStatusFormat.Tone.Error);
             return;
         }
         value = parsed;
@@ -999,7 +967,7 @@ public partial class ArcTerminal
             else if (mode.Equals("auto", StringComparison.OrdinalIgnoreCase)) { _batteryChargeMode = 0; }
             else
             {
-                WriteLine(T("arc.cmd.badinput", ("hint", "Use on, off, or auto.")));
+                WriteLine(T("arc.cmd.badinput", ("hint", "Use on, off, or auto.")), ArcStatusFormat.Tone.Error);
                 return;
             }
             WriteLine(T("arc.cmd.batterycharge", ("v", mode.ToLowerInvariant())));
@@ -1011,14 +979,14 @@ public partial class ArcTerminal
             SetThreshold(value, ref _batteryReserve, 0f, 100f, "arc.cmd.batteryreserve", "%");
             return;
         }
-        WriteLine(T("arc.cmd.unknown"));
+        WriteLine(T("arc.cmd.unknown"), ArcStatusFormat.Tone.Error);
     }
 
     private void SetPin(string? arg, Character? user)
     {
         if (!HasCaptainCard(user))
         {
-            WriteLine(T("arc.access.captain"));
+            WriteLine(T("arc.access.captain"), ArcStatusFormat.Tone.Error);
             return;
         }
         string[] parts = string.IsNullOrEmpty(arg) ? Array.Empty<string>() : SplitCommand(arg);
@@ -1041,7 +1009,7 @@ public partial class ArcTerminal
             string digits = parts[1];
             if (digits.Length != 4 || !digits.All(char.IsDigit))
             {
-                WriteLine(T("arc.cmd.badinput", ("hint", "Use four digits, for example arc pin set 1234.")));
+                WriteLine(T("arc.cmd.badinput", ("hint", "Use four digits, for example arc pin set 1234.")), ArcStatusFormat.Tone.Error);
                 return;
             }
             _pin = digits;
@@ -1050,14 +1018,14 @@ public partial class ArcTerminal
             WriteLine(T("arc.cmd.pin.on"));
             return;
         }
-        WriteLine(T("arc.cmd.badinput", ("hint", "Use arc pin set 1234 or arc pin clear.")));
+        WriteLine(T("arc.cmd.badinput", ("hint", "Use arc pin set 1234 or arc pin clear.")), ArcStatusFormat.Tone.Error);
     }
 
     private void SetLockdown(string? arg, Character? user)
     {
         if (!HasCaptainCard(user))
         {
-            WriteLine(T("arc.access.captain"));
+            WriteLine(T("arc.access.captain"), ArcStatusFormat.Tone.Error);
             return;
         }
         bool previous = _lockdown;

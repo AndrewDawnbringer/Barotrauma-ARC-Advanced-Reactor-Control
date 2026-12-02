@@ -185,27 +185,28 @@ public partial class ArcTerminal : Powered, IServerSerializable
             DebugLog("Terminal history trimmed by " + removed + " line(s); poll cursor adjusted.");
         }
 
-        // Only walk lines that existed before we write any replies.
-        int end = current.Count;
+        // Collect the new command lines first. A reply of up to 50 lines can
+        // trim the 60-line history from the front while we run, which would
+        // shift the indexes of any later line if we kept reading live.
+        int end = Math.Min(current.Count, history.Count);
+        var pending = new List<string>();
         for (int i = start; i < end; i++)
         {
-            if (i >= history.Count)
-            {
-                break;
-            }
-
             object? message = history[i];
             if (message == null || IsWelcomeMessage(message))
             {
                 continue;
             }
 
-            string line = GetMessageText(message)?.Trim().Trim('\r') ?? "";
-            if (line.Length == 0)
+            string text = GetMessageText(message)?.Trim().Trim('\r') ?? "";
+            if (text.Length > 0)
             {
-                continue;
+                pending.Add(text);
             }
+        }
 
+        foreach (string line in pending)
+        {
             try
             {
                 HandleCommandLine(line, fromRadio: false);
@@ -560,6 +561,8 @@ public partial class ArcTerminal : Powered, IServerSerializable
 
     internal const string DefaultLineStartSymbol = "ARC> ";
 
+    private const int ServerTableWidth = 62;
+
     internal int GetLineStartSymbolLength()
     {
         _terminal ??= FindTerminalComponent(Item);
@@ -646,10 +649,13 @@ public partial class ArcTerminal : Powered, IServerSerializable
             + " minus prefix " + prefix.ToString(System.Globalization.CultureInfo.InvariantCulture) + ").";
         return fallback;
 #else
-        detail = "server fallback " + fallback.ToString(System.Globalization.CultureInfo.InvariantCulture)
-            + " (hard cap " + ArcStatusFormat.MaxLineLength.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        // The server has no GUI to measure. A full 195-column table would wrap on
+        // every client, so assume the common measured width instead.
+        int serverWidth = Math.Min(fallback, ServerTableWidth);
+        detail = "server default " + serverWidth.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " (no GUI to measure; hard cap " + ArcStatusFormat.MaxLineLength.ToString(System.Globalization.CultureInfo.InvariantCulture)
             + " minus prefix " + prefix.ToString(System.Globalization.CultureInfo.InvariantCulture) + ").";
-        return fallback;
+        return serverWidth;
 #endif
     }
 
@@ -713,6 +719,41 @@ public partial class ArcTerminal : Powered, IServerSerializable
     }
 #endif
 
+    /// <summary>Writes a reply in a tone (warnings yellow, errors red) using the tag mechanism.</summary>
+    internal void WriteLine(string text, ArcStatusFormat.Tone tone)
+    {
+        if (text == null)
+        {
+            return;
+        }
+
+        WriteLine(tone == ArcStatusFormat.Tone.Normal ? text : ArcStatusFormat.Colorize(text, tone));
+    }
+
+    /// <summary>
+    /// The "[WARNING]" and "[ALERT]" lines (any language) get the warn and
+    /// error tone even when the call site did not ask for one.
+    /// </summary>
+    private static string AutoTone(string line)
+    {
+        if (line.Length == 0 || line[0] != '[')
+        {
+            return line;
+        }
+
+        if (line.StartsWith(T("arc.tag.warning"), StringComparison.Ordinal))
+        {
+            return ArcStatusFormat.Colorize(line, ArcStatusFormat.Tone.Warn);
+        }
+
+        if (line.StartsWith(T("arc.tag.alert"), StringComparison.Ordinal))
+        {
+            return ArcStatusFormat.Colorize(line, ArcStatusFormat.Tone.Error);
+        }
+
+        return line;
+    }
+
     internal void WriteLine(string text)
     {
         if (text == null)
@@ -722,7 +763,8 @@ public partial class ArcTerminal : Powered, IServerSerializable
 
         if (_outputCapture != null)
         {
-            foreach (string line in SplitReplyLines(text))
+            // Radio replies are chat: never carry colour tags.
+            foreach (string line in SplitReplyLines(ArcStatusFormat.StripTags(text)))
             {
                 _outputCapture.Add(line);
             }
@@ -743,8 +785,9 @@ public partial class ArcTerminal : Powered, IServerSerializable
             "ShowOnDisplay",
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
         PropertyInfo? showMessage = _terminal.GetType().GetProperty("ShowMessage");
-        foreach (string line in SplitReplyLines(text))
+        foreach (string raw in SplitReplyLines(text))
         {
+            string line = AutoTone(raw);
             if (show != null)
             {
                 show.Invoke(_terminal, new object[] { line, true, TerminalLime, false });
@@ -772,7 +815,8 @@ public partial class ArcTerminal : Powered, IServerSerializable
                 continue;
             }
 
-            while (line.Length > MaxReplyLineLength)
+            // Measure without the colour tags: they are not drawn.
+            while (ArcStatusFormat.VisibleLength(line) > MaxReplyLineLength)
             {
                 int cut = line.LastIndexOf(' ', MaxReplyLineLength);
                 if (cut < MaxReplyLineLength / 2)

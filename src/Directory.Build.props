@@ -12,7 +12,7 @@
     <Company>Andrew Dawnbringer</Company>
     <Authors>Andrew Dawnbringer</Authors>
     <Version>0.0.0</Version>
-    <GameVersion>1.15.33.2</GameVersion>
+    <GameVersion>1.15.34.1</GameVersion>
     <PlatformName>Windows</PlatformName>
     <DebugType>portable</DebugType>
     <Deterministic>true</Deterministic>

@@ -41,7 +41,8 @@ public partial class ArcTerminal
     }
 
     /// <summary>
-    /// Writes one multi-line output. The terminal history keeps only 60 lines
+    /// Writes one multi-line output. The terminal history keeps a limited number
+    /// of lines (ArcStatusFormat.HistoryCap: 150 with the cap patch, else 60)
     /// and trims the oldest, so an output above the aim logs a warning to F3
     /// and one above the hard max is cut with a notice.
     /// </summary>

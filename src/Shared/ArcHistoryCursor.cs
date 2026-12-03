@@ -5,10 +5,11 @@ namespace ARC;
 
 /// <summary>
 /// Tracks which Terminal history lines have already been seen so the
-/// command poller stays correct when vanilla trims messageHistory to
-/// MaxMessages (60) from the front. A raw index equal to Count is not
-/// enough: at the cap, a new command keeps Count unchanged and would
-/// be skipped.
+/// command poller stays correct when the Terminal trims messageHistory
+/// from the front at its cap (vanilla 60, 150 on ARC terminals when the
+/// cap patch is active). The cursor does not depend on the number: a raw
+/// index equal to Count is not enough, because at the cap a new command
+/// keeps Count unchanged and would be skipped.
 /// </summary>
 internal sealed class ArcHistoryCursor
 {

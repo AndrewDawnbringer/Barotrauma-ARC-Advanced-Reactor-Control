@@ -174,9 +174,19 @@ public partial class ArcTerminal : Powered, IServerSerializable
             return;
         }
 
-        // Vanilla Terminal trims messageHistory from the front at 60 lines.
-        // A raw index of history.Count misses the next command once the cap
-        // is reached, because Count stays 60 and the new line is at 59.
+        // The poll runs every frame. With the history cap raised to 150 the
+        // full fingerprint is not free, so skip it while nothing was added:
+        // same count and the same first and last line object as at the last
+        // RememberHistory (see HistoryUnchanged).
+        if (HistoryUnchanged(history))
+        {
+            return;
+        }
+
+        // The Terminal trims messageHistory from the front at its cap (60 in
+        // vanilla, 150 for ARC terminals with the cap patch). A raw index of
+        // history.Count misses the next command once the cap is reached,
+        // because Count stays at the cap and the new line is the last one.
         List<string> current = FingerprintHistory(history);
         int start = _historyCursor.FindNewStart(current);
         int removed = current.Count >= start ? (_historyCursor.SnapshotCount - start) : 0;
@@ -186,7 +196,7 @@ public partial class ArcTerminal : Powered, IServerSerializable
         }
 
         // Collect the new command lines first. A reply of up to 50 lines can
-        // trim the 60-line history from the front while we run, which would
+        // trim the history from the front while we run, which would
         // shift the indexes of any later line if we kept reading live.
         int end = Math.Min(current.Count, history.Count);
         var pending = new List<string>();
@@ -231,6 +241,44 @@ public partial class ArcTerminal : Powered, IServerSerializable
         List<string> current = FingerprintHistory(history);
         _historyCursor.Sync(current);
         _historySeen = current.Count;
+        StoreHistoryMarker(history);
+    }
+
+    // Cheap change marker for the per-frame poll: the number of lines and the
+    // text objects of the first and last line. Every new line changes the
+    // last one, and a trim at the cap changes the first one.
+    private int _markCount = -1;
+    private object? _markFirst;
+    private object? _markLast;
+
+    private bool HistoryUnchanged(IList history)
+    {
+        int count = history.Count;
+        if (count != _markCount)
+        {
+            return false;
+        }
+
+        if (count == 0)
+        {
+            return true;
+        }
+
+        return ReferenceEquals(TextOf(history[0]), _markFirst)
+            && ReferenceEquals(TextOf(history[count - 1]), _markLast);
+    }
+
+    private static string? TextOf(object? message)
+    {
+        return message == null ? null : GetMessageText(message);
+    }
+
+    private void StoreHistoryMarker(IList history)
+    {
+        int count = history.Count;
+        _markCount = count;
+        _markFirst = count > 0 ? TextOf(history[0]) : null;
+        _markLast = count > 0 ? TextOf(history[count - 1]) : null;
     }
 
     private static List<string> FingerprintHistory(IList history)
@@ -279,16 +327,35 @@ public partial class ArcTerminal : Powered, IServerSerializable
         return terminal.GetType().GetField("messageHistory", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
     }
 
+    // The two TerminalMessage fields are looked up once per type, not once
+    // per line and frame (the history can hold 150 lines now).
+    private static Type? _messageType;
+    private static FieldInfo? _textField;
+    private static FieldInfo? _welcomeField;
+
+    private static void ResolveMessageFields(Type type)
+    {
+        if (ReferenceEquals(_messageType, type))
+        {
+            return;
+        }
+
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        _textField = type.GetField("Text", flags);
+        _welcomeField = type.GetField("IsWelcomeMessage", flags);
+        _messageType = type;
+    }
+
     private static bool IsWelcomeMessage(object message)
     {
-        FieldInfo? field = message.GetType().GetField("IsWelcomeMessage", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-        return field != null && field.GetValue(message) is true;
+        ResolveMessageFields(message.GetType());
+        return _welcomeField != null && _welcomeField.GetValue(message) is true;
     }
 
     private static string? GetMessageText(object message)
     {
-        FieldInfo? field = message.GetType().GetField("Text", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-        return field?.GetValue(message) as string;
+        ResolveMessageFields(message.GetType());
+        return _textField?.GetValue(message) as string;
     }
 
     private static string? GetTerminalWelcome(ItemComponent terminal)

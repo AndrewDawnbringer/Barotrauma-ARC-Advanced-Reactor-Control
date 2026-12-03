@@ -67,10 +67,15 @@ internal static class ArcStatusFormat
     /// <summary>Aim: every command output is at most this many lines.</summary>
     internal const int TargetMaxLines = 40;
 
-    /// <summary>Hard limit per output. The terminal history keeps only 60 lines.</summary>
+    /// <summary>Hard limit per output (never more than the history cap).</summary>
     internal const int HardMaxLines = 50;
 
-    internal const int HistoryCap = 60;
+    /// <summary>
+    /// Lines the terminal history of an ARC terminal really keeps: 150 when the
+    /// cap patch is active, otherwise the vanilla 60. Only the cap-based logic
+    /// follows this; the 40 / 50 line budget above stays as it is.
+    /// </summary>
+    internal static int HistoryCap => ArcHistoryLimit.EffectiveCap;
     internal const int MinTableWidth = 24;
     internal const int DefaultPrefixLength = 5;
     internal const int RadioWidth = 80;
@@ -575,17 +580,19 @@ internal static class ArcStatusFormat
     // ----- line budget -----
 
     /// <summary>
-    /// The terminal history keeps 60 lines. If an output is above the hard max,
-    /// cut it and end it with a warning line so the head of the output stays.
+    /// The terminal history keeps <see cref="HistoryCap"/> lines (60 without the
+    /// cap patch). If an output is above the hard max (or the real cap, if that
+    /// is lower), cut it and end it with a warning line so the head stays.
     /// </summary>
     internal static List<string> ClampLines(List<string> lines, string cutNotice, Layout lay)
     {
-        if (lines.Count <= HardMaxLines)
+        int limit = Math.Min(HardMaxLines, HistoryCap);
+        if (lines.Count <= limit)
         {
             return lines;
         }
 
-        var clamped = lines.GetRange(0, HardMaxLines - 1);
+        var clamped = lines.GetRange(0, limit - 1);
         clamped.Add(Paint(Fit(cutNotice, Math.Max(1, lay.Width)), Tone.Warn, lay.Color));
         return clamped;
     }

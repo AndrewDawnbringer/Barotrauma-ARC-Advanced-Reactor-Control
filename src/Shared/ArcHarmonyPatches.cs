@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Reflection.Emit;
 using Barotrauma;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
@@ -58,6 +59,10 @@ internal static class ArcHarmony
                 ArcTerminal.DebugLog("ARC compatibility: patch " + type.Name + " failed, lock disabled");
             }
         }
+
+        // The history cap is separate from the lock: if it cannot be applied
+        // the terminal simply keeps the vanilla 60 lines.
+        ArcTerminalCapPatch.Install(_harmony);
     }
 
     internal static void WarnLockDisabled(ArcTerminal terminal)
@@ -77,6 +82,7 @@ internal static class ArcHarmony
     {
         _harmony?.UnpatchSelf();
         _harmony = null;
+        ArcHistoryLimit.SetActive(false);
     }
 
     internal static ArcTerminal? FindArc(Item? item)
@@ -1167,5 +1173,215 @@ internal static class ArcPatchCrewAIOperate
 
         __result = true;
         return false;
+    }
+}/// <summary>
+/// Terminal history cap (SPEC 6.2). Vanilla Terminal keeps only
+/// <c>private const int MaxMessages = 60</c>. A const is inlined by the compiler,
+/// so it exists as the literal <c>ldc.i4.s 60</c> in the callers and cannot be
+/// changed by reflection. Two transpilers replace that literal with
+/// <see cref="Cap"/>, which returns the ARC cap (150) for a terminal that sits
+/// on an item with an ARC terminal component and 60 for every other terminal:
+/// <list type="bullet">
+/// <item><c>Terminal.ShowOnDisplay</c>: the history list trim (client and server) and the
+/// GUI list box trim (client only).</item>
+/// <item><c>Terminal.Load</c>: the loop that restores saved lines, so a saved history
+/// longer than 60 is read back completely.</item>
+/// </list>
+/// The constructor (list capacity only) and the network code (one string per
+/// event, at most 200 characters) are not touched. This is all or nothing:
+/// the exact IL is checked first (opcode, operand and the instructions next to
+/// it), and both methods are patched or neither is. If anything differs after a
+/// game update the patch is not applied, a line is written to the F3 console,
+/// and the terminals keep the vanilla 60 lines. A failure here does not disable
+/// the lock.
+/// </summary>
+internal static class ArcTerminalCapPatch
+{
+    private const string TerminalTypeName = "Barotrauma.Items.Components.Terminal";
+
+#if CLIENT
+    // Client: the history list and the GUI list box are both trimmed.
+    private const int ExpectedShowOnDisplay = 2;
+#else
+    // Dedicated server: only the history list is trimmed.
+    private const int ExpectedShowOnDisplay = 1;
+#endif
+    private const int ExpectedLoad = 1;
+
+    internal static string Status { get; private set; } = "not installed";
+
+    /// <summary>Called by the transpiled game code instead of the literal 60.</summary>
+    public static int Cap(ItemComponent terminal)
+    {
+        try
+        {
+            if (ArcHistoryLimit.Active && ArcHarmony.FindArc(terminal?.Item) != null)
+            {
+                return ArcHistoryLimit.ArcCap;
+            }
+        }
+        catch (System.Exception)
+        {
+            // Never break the terminal: fall back to the vanilla cap.
+        }
+
+        return ArcHistoryLimit.VanillaCap;
+    }
+
+    internal static bool Install(Harmony harmony)
+    {
+        ArcHistoryLimit.SetActive(false);
+        MethodBase? show = null;
+        MethodBase? load = null;
+        try
+        {
+            System.Type? type = AccessTools.TypeByName(TerminalTypeName);
+            show = type == null ? null : AccessTools.DeclaredMethod(type, "ShowOnDisplay");
+            load = type == null ? null : AccessTools.DeclaredMethod(type, "Load");
+            if (show == null || load == null || show.IsStatic || load.IsStatic)
+            {
+                return Fail("Terminal.ShowOnDisplay or Terminal.Load not found", harmony, show, load);
+            }
+
+            int showCount = CountLiterals(PatchProcessor.GetOriginalInstructions(show), requireCountGetter: true);
+            int loadCount = CountLiterals(PatchProcessor.GetOriginalInstructions(load), requireCountGetter: false);
+            if (showCount != ExpectedShowOnDisplay || loadCount != ExpectedLoad)
+            {
+                return Fail(
+                    "literal 60 count differs: ShowOnDisplay " + showCount + " (expected " + ExpectedShowOnDisplay
+                    + "), Load " + loadCount + " (expected " + ExpectedLoad + ")",
+                    harmony, show, load);
+            }
+
+            harmony.Patch(show, transpiler: new HarmonyMethod(AccessTools.Method(typeof(ArcTerminalCapPatch), nameof(TranspileShowOnDisplay))));
+            harmony.Patch(load, transpiler: new HarmonyMethod(AccessTools.Method(typeof(ArcTerminalCapPatch), nameof(TranspileLoad))));
+        }
+        catch (System.Exception ex)
+        {
+            return Fail(ex.GetType().Name + ": " + ex.Message, harmony, show, load);
+        }
+
+        ArcHistoryLimit.SetActive(true);
+        Status = "active, cap " + ArcHistoryLimit.ArcCap;
+        ArcTerminal.DebugLog("PATCH OK  ArcTerminalCapPatch: terminal history cap "
+            + ArcHistoryLimit.ArcCap + " lines on ARC terminals (vanilla " + ArcHistoryLimit.VanillaCap + ").");
+        return true;
+    }
+
+    private static bool Fail(string reason, Harmony harmony, MethodBase? show, MethodBase? load)
+    {
+        // A transpiler that failed can leave its registration behind: remove
+        // ARC's patches from both methods so nothing is half patched.
+        foreach (MethodBase? method in new[] { show, load })
+        {
+            if (method == null)
+            {
+                continue;
+            }
+
+            try
+            {
+                harmony.Unpatch(method, HarmonyPatchType.All, ArcHarmony.HarmonyId);
+            }
+            catch (System.Exception)
+            {
+                // Nothing to undo.
+            }
+        }
+
+        ArcHistoryLimit.SetActive(false);
+        Status = "not applied: " + reason;
+        ArcTerminal.DebugLog("PATCH SKIPPED  ArcTerminalCapPatch (history stays at "
+            + ArcHistoryLimit.VanillaCap + " lines): " + reason);
+        return false;
+    }
+
+    private static IEnumerable<CodeInstruction> TranspileShowOnDisplay(IEnumerable<CodeInstruction> instructions)
+    {
+        return Rewrite(instructions, ExpectedShowOnDisplay, requireCountGetter: true, "Terminal.ShowOnDisplay");
+    }
+
+    private static IEnumerable<CodeInstruction> TranspileLoad(IEnumerable<CodeInstruction> instructions)
+    {
+        return Rewrite(instructions, ExpectedLoad, requireCountGetter: false, "Terminal.Load");
+    }
+
+    /// <summary>
+    /// The literal is exactly <c>ldc.i4.s 60</c> and a conditional branch follows it.
+    /// In ShowOnDisplay the instruction before it is the <c>Count</c> /
+    /// <c>CountChildren</c> getter call that is compared with the cap.
+    /// </summary>
+    private static bool IsCapLiteral(IList<CodeInstruction> list, int index, bool requireCountGetter)
+    {
+        CodeInstruction ins = list[index];
+        if (ins.opcode != OpCodes.Ldc_I4_S || ins.operand == null || System.Convert.ToInt32(ins.operand) != ArcHistoryLimit.VanillaCap)
+        {
+            return false;
+        }
+
+        if (index + 1 >= list.Count || list[index + 1].opcode.FlowControl != FlowControl.Cond_Branch)
+        {
+            return false;
+        }
+
+        if (!requireCountGetter)
+        {
+            return true;
+        }
+
+        if (index == 0)
+        {
+            return false;
+        }
+
+        CodeInstruction previous = list[index - 1];
+        return (previous.opcode == OpCodes.Callvirt || previous.opcode == OpCodes.Call)
+            && previous.operand is MethodBase getter
+            && (getter.Name == "get_Count" || getter.Name == "get_CountChildren");
+    }
+
+    private static int CountLiterals(IList<CodeInstruction> list, bool requireCountGetter)
+    {
+        int count = 0;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (IsCapLiteral(list, i, requireCountGetter))
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private static IEnumerable<CodeInstruction> Rewrite(IEnumerable<CodeInstruction> instructions, int expected, bool requireCountGetter, string where)
+    {
+        var list = new List<CodeInstruction>(instructions);
+        int found = CountLiterals(list, requireCountGetter);
+        if (found != expected)
+        {
+            // Throwing aborts this patch before anything is applied.
+            throw new System.InvalidOperationException(
+                where + ": expected " + expected + " history cap literal(s), found " + found);
+        }
+
+        MethodInfo cap = AccessTools.Method(typeof(ArcTerminalCapPatch), nameof(Cap));
+        var result = new List<CodeInstruction>(list.Count + expected);
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (!IsCapLiteral(list, i, requireCountGetter))
+            {
+                result.Add(list[i]);
+                continue;
+            }
+
+            // Keep labels and exception blocks on the first replacing instruction.
+            list[i].opcode = OpCodes.Ldarg_0;
+            list[i].operand = null;
+            result.Add(list[i]);
+            result.Add(new CodeInstruction(OpCodes.Call, cap));
+        }
+
+        return result;
     }
 }

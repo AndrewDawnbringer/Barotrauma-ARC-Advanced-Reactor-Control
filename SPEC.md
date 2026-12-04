@@ -1,7 +1,7 @@
 # ARC - Advanced Reactor Control: specification
 
 1) Status: **0.7 draft**, 2026-11-30. Not yet implemented.
-2) Target version: Barotrauma `1.15.34.1`; ARC build `0.0.15` (source: FakeFishGames/Barotrauma `master`, `f3a7e78` = `1.15.33.2`, the newest published reference assemblies, which CI still compiles against; the hook points are identical in `1.15.34.1`, checked with an offline Harmony run against the installed game DLLs).
+2) Target version: Barotrauma `1.15.34.1`; ARC build `0.0.16` (source: FakeFishGames/Barotrauma `master`, `f3a7e78` = `1.15.33.2`, the newest published reference assemblies, which CI still compiles against; the hook points are identical in `1.15.34.1`, checked with an offline Harmony run against the installed game DLLs).
 3) Technical basis: the game's official C# plugin API (since 1.15.30), plus Harmony (HarmonyX).
 4) Changes since 0.1: **the LuaCs approach was dropped.** Version 0.1 was built on the LuaCsForBarotrauma mod. Version 0.2 uses the game's official C# plugin API instead, so the LuaCs-specific pieces (Lua hooks, the sandbox, `Networking.*`, `config.lua`) were removed. LuaCs is not a dependency.
 5) Changes since 0.2: the open questions from section 20 were settled, and the decisions are recorded in the relevant sections. A few later tasks and tests remain (section 20).
@@ -126,11 +126,12 @@ Input names end in `_in` because pin names must be unique on an item, and ARC ha
 ### 4.3 Power supply
 
 1) `ArcTerminal` derives from `Powered`, with `powerconsumption` of 50 kW, and has a `power_in` input [verified, `ARC-ITEM-DESIGN.md` 3.1].
-2) It is considered powered when `HasPower` is true, meaning voltage has reached `MinVoltage` (0.5 by default). With `power_in` unwired, voltage is 0. Voltage on `power_in` is used only as a grid-sense signal to detect an outage. It never gates commands or automatic control.
+2) **Grid sense (0.0.16).** The vanilla `HasPower` (voltage at least `MinVoltage`, 0.5) is not used for outages any more: a large load pulls the voltage below 0.5 while the supply is still there, and 0.0.15 then took an overload for a power loss (repeated warnings, and a cold shutdown after 10 s of a deep overload). ARC now reads the terminal's `power_in` grid (`GridInfo.Power`, `.Load`, `.Voltage`): a **real power loss** is no grid (not wired) or no supply on it (`Power` below 1 kW); supply present with the load above it is an **overload** (9.7), never a power loss. Voltage on `power_in` is used only as a grid-sense signal. It never gates commands or automatic control.
 3) Commands always work whether or not the terminal has voltage; there is no "no power" command reply. Automatic control also runs without voltage: on a cold, dark ship, `on` then `auto` starts the reactor (`PowerOn` on, fission and turbine targets written) the same way a hand start would.
 4) Outage handling applies only if ARC is on, in automatic mode, owns the reactor, and had already been controlling it with power present. A fresh cold start (the terminal never had voltage) just starts the reactor and does not raise an outage warning or shut down. In **manual** mode a power loss is not an ARC outage; the console stays unlocked and ARC's protections still apply (7.5).
-5) When a real outage starts, a warning is written to the terminal, the F3 console, and the log. The outage timer resets when power returns. If the outage lasts less than 10 seconds, the reactor is not shut down. If it lasts 10 seconds or more, the controlled reactors go into a safe cold shutdown (`PowerOn` off, setpoints 0) and the protection lock is set. `autorestart` (on by default) then restarts only below 45 °C (9.4), and does not wait for terminal voltage to return. The 10-second threshold is a named constant (`OutageShutdownSeconds`).
+5) Timing (`ArcPowerMonitor`, named constants): a real loss starts after it has lasted 1.5 s; then one warning goes to the terminal, the F3 console, the log, and the radio. The 10-second countdown runs from the start of the loss and only while the loss lasts: if the supply returns briefly it **pauses** instead of resetting, and a return of supply that is sagging (an overload) also only pauses it. The loss clears after the voltage has stayed at or above 0.5 for 5 s ("Power restored", once). If the loss reaches 10 seconds, the controlled reactors go into a safe cold shutdown (`PowerOn` off, setpoints 0) and the protection lock is set, once per loss. `autorestart` (on by default) then restarts only below 45 °C (9.4), and does not wait for terminal voltage to return. **An overload never shuts a reactor down.**
 6) The console lock stays only while auto mode and the master switch are still on; `off` or `manual` release the console lock (8.1, 8.5). An outage does not release the console lock or the protection lock. `off` always releases both (8.5), including while the terminal has no power. The vanilla Terminal component is not `Powered` and has no voltage gate on input or display; ARC keeps the display and the input usable without power.
+7) The status `Terminal power` line shows supply present (not the vanilla voltage threshold).
 
 ### 4.4 Mirror wiring (reactor signals and control wires)
 
@@ -240,7 +241,7 @@ By default, anyone who can reach the terminal may use it (under the game's own `
 ### 5.3 PIN
 
 1) An optional 4-digit PIN. The captain sets it with `pin set <4 digits>` and clears it with `pin clear` (on the radio: `arc pin set` / `arc pin clear`). The captain is recognized by the character's job (`JobIdentifier` / `HasJob("captain")`), the ID card's job (`IdCard.OwnerJobId` / `OwnerJob.Identifier`), and the card item tags `id_captain` and `jobid:captain`. `OwnerTagSet` / `OwnerTags` alone are not used as the captain check.
-2) If a PIN is set, and the player has not unlocked the terminal yet in this round, the terminal itself prompts: the display shows "PIN:", and the player types **only the 4 digits**, with no command. The typed digits are shown as asterisks. After a successful entry, that player is not prompted again for the rest of the round.
+2) If a PIN is set, and the player has not unlocked the terminal yet in this round, the terminal itself prompts: the display shows "PIN:", and the player types **only the 4 digits**, with no command. The typed digits are shown as asterisks. After a successful entry, that player is not prompted again for the rest of the round. Since 0.0.16 `pin <4 digits>` is also accepted as the entry, on the terminal and on the radio (6.3.7).
 3) Failed attempts:
    1) after 3 failed attempts, no further attempt is allowed for 60 seconds,
    2) after 5 failed attempts, the terminal enters **lockdown** (5.4).
@@ -296,12 +297,14 @@ The table shows the terminal form. On the radio, put `arc` in front of each comm
 | `battery prio on\|off` | Battery priority: the batteries carry the load first (11.3). | on |
 | `battery charge on\|off\|auto` | Charging: `on` always, `off` never (both override docking charge), `auto` lets ARC decide (11.4). | auto |
 | `battery reserve <0-100>` | Reserve: below this percentage ARC holds the batteries back and the reactor carries the full load (11.3). | 10% |
+| `pin <4 digits>` | Enter the PIN (5.3), on the terminal or the radio (`arc pin 1234`); same counter, wait and lockdown as the digits alone (0.0.16). | |
 | `pin set <4 digits>` / `pin clear` | Set or clear the PIN, captain's card only (5.3). Entering the PIN is not a command: the terminal prompts for it. | no PIN |
 | `lockdown on\|off` | Lockdown on/off, captain only (5.4). | off |
 | `radio on\|off` | The only switch for ARC text on the radio: accepting radio commands (6.3) and sending ARC's own radio alerts (14.2). `chat` was removed in 0.0.15. | on |
 | `alarm on\|off\|test` | Alarm sound on/off, or a test. | on |
 | `light on\|off` | Alarm light on/off. | on |
 | `log [n]` | The last n events (protection, docking, alarm, lockdown) with timestamps. | n = 10 |
+| `cls` | Clears the messages shown on the terminal, the same way the vanilla `clear_text` input does; in multiplayer the clients clear their view through the ARC sync event. Terminal only: `arc cls` on the radio replies that it works only on the terminal and does nothing (0.0.16). Hungarian: `törlés`, `képernyőtörlés`, `töröl`. | |
 
 Command words themselves are unchanged from earlier drafts; only the terminal prefix was dropped (6.1).
 
@@ -323,6 +326,8 @@ Commands may also be issued over radio chat if the player has a headset (a picke
 5) Distance: the ARC terminal **does not** get a `WifiComponent`, so the terminal needs no battery and no channel. The plugin compares the distance between the player's picked-up radio `WorldPosition` and the terminal `WorldPosition` with the radio's `Range`, the same way `WifiComponent.CanReceive` uses the sender's range (162-180). The terminal position is more accurate than the submarine origin.
 6) If several terminals are in range, the command reaches the nearest one the player is allowed to use (card and lockdown; a PIN is then entered on that terminal).
 7) The plugin **swallows** the radio command (and the PIN in particular): it is not broadcast as a radio transmission to others. The reply is a direct message to the sender (`SendDirectChatMessage`, or the local chat in single player), packed into as few chat messages as possible (6.1). The PIN is therefore not overheard.
+   1) **PIN over the radio (0.0.16):** radio commands respect the PIN exactly like the terminal. While a PIN is pending for the sender, `arc pin 1234` (or the 4 digits alone) is the entry, checked by the same code with the same shared failed-attempt counter, 60-second wait after 3 failures, and lockdown after 5 (5.3, 5.4). Any other radio command gets "PIN required" and does nothing. `arc pin 1234` may reach a terminal in lockdown, like the digits alone, so an entry is possible there. `arc pin set` / `arc pin clear` are unchanged (captain only).
+   2) The entry is never echoed: the chat message is swallowed (not broadcast, not written to the server log), the reply goes only to the sender and contains no digits, and a radio entry does not draw the asterisks on the terminal screen.
 8) Ordinary (non-radio) chat does not control ARC. Voice chat (VOIP) does not either. The terminal UI keeps working as usual, including when `arc radio` is off.
 9) Limits: if the radio is jammed (`JamTimer`), `CanUseRadio` is false and the command does not go through. There is no channel matching on the terminal, because it has no wifi component. [test]: edge of range, another submarine, jamming, no card, PIN over the radio.
 
@@ -394,6 +399,7 @@ P(e)   = 0 if |e| < 0.5 °C, otherwise 0.5 * 50 * e  (deadband, 0.0.13)
 2) Each reactor gets its fission from its own fuel, temperature, and turbine.
 3) Total load must be read from the grid, not by summing the reactors' `load_value_out` values, because outside the band that would count the shortfall more than once.
 4) A reactor that is broken, shut down, under a protection lock, or limited by fuel drops out of the shared calculation. The others then redistribute the load.
+   1) **No fuel at all (0.0.16):** a reactor with no usable rod (every slot empty or every rod depleted, condition 0) is shut down (`PowerOn` off, setpoints 0) and kept off, in automatic mode and in limited operation, whatever `autorestart` says, until a rod is inserted. The others take the load. One warning when it is taken off ("Reactor n: no fuel", terminal, radio, log) and one line when fuel is back; then ARC controls it again. In manual mode ARC does not switch it.
 5) Reactors on different grids are controlled independently.
 
 ### 7.5 Manual mode
@@ -502,7 +508,7 @@ If the reactor's condition (`condition_out`) falls below the threshold, a warnin
 
 ### 9.7 Overload (`arc overload`)
 
-A warning (message, `overload_out`) if the grid load is higher for a sustained period (proposal: 3 s) than the controlled reactors can supply (because of a fuel limit, `limit`, or maximum output), and the batteries are covering it or there is a voltage drop.
+Since 0.0.16, from the reactor grid (`GridInfo.Load` and `.Power`, `ArcPowerMonitor`): an overload is supply present (at least 1 kW delivered) and the load above both what is delivered and what the sources can deliver now (the reactors' maximum output, in automatic mode capped by the fuel-limited turbine ceiling and `limit`, plus what the batteries actually put out, not their rated output). It must last 3 s before the warning (message, radio, log, `overload_out`), and it is over after 5 s without it ("Overload over", once). A reactor that is still ramping up within its capacity is not an overload. An overload never shuts anything down; heat and meltdown protection still apply.
 
 ## 10. Fuel warning, per rod
 
@@ -640,6 +646,7 @@ The 3 control outputs toward the reactor (`shutdown`, `set_fissionrate`, `set_tu
    1) **Radio alerts (0.0.14):** while `radio` is on, ARC sends important events on the radio by itself, as a radio-type message from "ARC terminal": a protection trip and the heat-protection warning (9.2-9.4), the emergency shutdown, a fuel rod running low or depleted (10; an empty slot without a rod is written on the terminal only), the reactor condition warning (9.6), overload (9.7), and terminal power loss and the shutdown after it (4.3). The text is the same as the terminal line (EN/HU keys), coloured, at most 200 characters.
    2) Vanilla radio chat needs a sending character with a radio, and the terminal has none, so each listener whose own character carries a working radio (`ChatMessage.CanUseRadio`) within that radio's range of the terminal gets the alert as a direct message (`SendDirectChatMessage` on the server; the local chat in single player).
    3) Once per event: each alert is latched and is sent again only after the condition has cleared (the heat-protection warning re-arms 2 °C below its threshold, the condition warning 2 points above its threshold, a fuel rod when it is replaced or refilled).
+   5) **Rate limit (0.0.16):** on top of the latch, each alert key goes at most once per 30 s to the terminal and once per 60 s to the radio, and an event-driven log entry at most once per 30 s (14.3). Command replies, PIN entries and failed-PIN log entries are never limited.
    4) ARC's own radio command handlers (6.3) let these alerts through untouched (`ArcTerminal.SendingAlert`), so an alert is never read as a command.
 5) `arc alarm on|off` (sound) and `arc light on|off` (light) are on by default.
 
@@ -655,7 +662,7 @@ In the official item the plugin sets each lamp's `LightComponent.IsOn`. The lamp
 
 ### 14.3 Log
 
-`log [n]` (radio: `arc log [n]`): the most recent interventions and events (protection trip, power loss, restart, docking, alarm, lockdown, failed PIN), each prefixed with the in-round game time (for example `12:04 SCRAM: temperature 83 C`). The default is the last 10 events. At most 50 events are kept per terminal, and printed lines are fitted to the terminal width. They are also written to the server log, without the PIN.
+`log [n]` (radio: `arc log [n]`): the most recent interventions and events (protection trip, power loss, restart, docking, alarm, lockdown, failed PIN), each prefixed with the in-round game time (for example `12:04 SCRAM: temperature 83 C`). The default is the last 10 events. At most 50 events are kept per terminal, and printed lines are fitted to the terminal width. They are also written to the server log, without the PIN. Since 0.0.16 entries raised by events (power loss, overload, no fuel) are limited to one per key every 30 s.
 
 ### 14.4 Texts and languages
 
@@ -748,6 +755,13 @@ In the official item the plugin sets each lamp's `LightComponent.IsOn`. The lamp
 | 30 | Keyboard on a locked console (0.0.15) | With the console locked in automatic mode, holding WASD or the arrow keys does not move the fission or turbine slider. In manual mode the keys still work. [test] |
 | 31 | Overlay reactor line (0.0.15) | The lock overlay shows a third line `Reactor n` (`n. reaktor`) under `AUTO - target 50 C`, matching the number in `status`. [test] |
 | 32 | Language after the code warning (0.0.15) | With Hungarian saved and the code warning shown: after Continue, ARC and the game texts are Hungarian, F3 shows the restore line, and `config_player.xml` is unchanged. With English saved nothing happens. [test] |
+| 33 | Half load (0.0.16) | Reactor at half load: no power-loss or overload line, `status` shows terminal power present. [test]; offline: no events in 10 minutes. |
+| 34 | Double and triple load (0.0.16) | A load two or three times the reactor output: one overload warning after 3 s (terminal, radio, log), no power-loss line, the reactor keeps running at its limit. [test]; offline: one overload event in 10 minutes, no loss; 0.0.15 cold-shut the reactor after 10 s at triple load. |
+| 35 | Flapping steering (0.0.16) | Steering the over-sized engine so the load swings around twice the output: still one overload line and nothing else. [test]; offline: one event; the 0.0.15 logic printed 3096 power-loss warnings in the same 10 minutes. |
+| 36 | Cut wire (0.0.16) | Cut the terminal's `power_in` (or the junction box) while ARC controls in auto: one power-loss warning after 1.5 s, cold shutdown 10 s after the cut, once; brief returns pause the countdown; after the wire is back for 5 s "Power restored". [test]; offline: cut, blips, restore and a second cut. |
+| 37 | No fuel (0.0.16) | Two reactors in auto, remove all rods from one (or let them deplete): it is shut down with one warning and stays off with `autorestart on`, the other takes the load; inserting a rod brings it back with one line. [test] |
+| 38 | `cls` (0.0.16) | `cls` (Hungarian `törlés`) empties the terminal; in multiplayer the other players' view of that terminal is cleared too; `arc cls` on the radio only replies that it works on the terminal. [test] |
+| 39 | Radio PIN (0.0.16) | With a PIN set: `arc status` on the radio replies "PIN required"; `arc pin 1234` unlocks; three wrong entries give the 60 s wait and five the lockdown, shared with the terminal; nobody else sees the digits. [test] |
 
 ## 19. Risks
 

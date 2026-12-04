@@ -5,6 +5,26 @@ Entry format:
 Version: X.Y.Z
 – change
 
+Version: 0.0.16
+
+- Fixed: a large load (for example an over-sized engine) was taken for a power loss. The terminal and the radio repeated the power-loss warning on every voltage dip, and a deep overload could cold-shut the reactor after 10 seconds. ARC now tells a real power loss (no supply on the terminal's grid) from an overload (supply present, load above it). An overload gives one warning after 3 seconds and one "overload over" line, and never shuts anything down.
+- A real power loss starts after 1.5 seconds and clears after 5 seconds of power. The 10-second shutdown countdown pauses on short returns instead of starting over.
+- The overload check uses what the reactors and batteries actually deliver, not the batteries' rated output.
+- Alerts are limited to one per event every 30 seconds on the terminal and every 60 seconds on the radio, and event log entries to one per 30 seconds.
+- A reactor with no usable fuel rod is shut down and kept off until a rod is inserted, whatever autorestart says. The other reactors take the load, with one message when it goes off and one when fuel is back.
+- New `cls` command (Hungarian `törlés`, `képernyőtörlés` or `töröl`): clears the messages on the terminal screen, for every player. Terminal only: on the radio it only replies that it works on the terminal.
+- Radio commands respect the PIN like the terminal: `arc pin 1234` unlocks over the radio, with the same failed-attempt counter, 60-second wait and lockdown. The digits are never shown to anyone else. `pin 1234` also works on the terminal.
+
+Magyar:
+
+- Javítva: egy nagy fogyasztót (például egy túlméretezett motort) az ARC áramszünetnek vett. A terminál és a rádió minden feszültségesésnél megismételte az áramszünet-figyelmeztetést, és egy erős túlterhelés 10 másodperc után le is állíthatta a reaktort. Az ARC most megkülönbözteti a valódi áramszünetet (nincs termelés a terminál hálózatán) a túlterheléstől (van termelés, de a fogyasztás nagyobb). Túlterheléskor 3 másodperc után egy figyelmeztetés jön és egy "túlterhelés megszűnt" sor, és semmit nem állít le.
+- A valódi áramszünet 1,5 másodperc után kezdődik, és 5 másodpercnyi áram után szűnik meg. A 10 másodperces leállítási visszaszámlálás rövid áramvisszatéréskor megáll, nem indul újra.
+- A túlterhelés-ellenőrzés a reaktorok és az akkumulátorok ténylegesen leadott teljesítményével számol, nem az akkumulátorok névleges teljesítményével.
+- A riasztások eseményenként legfeljebb 30 másodpercenként egyszer jelennek meg a terminálon és 60 másodpercenként egyszer a rádión, az eseménynapló-bejegyzések 30 másodpercenként egyszer.
+- A használható fűtőrúd nélküli reaktort az ARC leállítja és kikapcsolva tartja, amíg rudat nem tesznek bele, az önindítás beállításától függetlenül. A terhelést a többi reaktor veszi át; egy üzenet jön a leállításkor és egy, amikor újra van fűtőanyag.
+- Új `törlés` parancs (`képernyőtörlés`, `töröl`, angolul `cls`): törli a terminál képernyőjén látható üzeneteket, minden játékosnál. Csak a terminálon működik, rádión csak annyit válaszol, hogy ez terminálparancs.
+- A rádiós parancsok a terminálhoz hasonlóan figyelembe veszik a PIN-t: az `arc pin 1234` rádión is felold, ugyanazzal a hibás próbálkozás-számlálóval, 60 másodperces várakozással és zárolással. A számjegyeket senki más nem látja. A `pin 1234` a terminálon is működik.
+
 Version: 0.0.15
 
 - Removed `arc chat`. `arc radio on|off` is now the only switch for ARC text on the radio: it turns radio commands and ARC's own radio alerts on or off together. A terminal saved with `chat off` loads with `radio off`.

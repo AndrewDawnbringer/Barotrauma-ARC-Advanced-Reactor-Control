@@ -7,12 +7,12 @@
   <arc.pin.load_value_in>terhelés_be</arc.pin.load_value_in>
   <arc.pin.fuel_in>üzemanyag_be</arc.pin.fuel_in>
   <arc.pin.condition_in>kondíció_be</arc.pin.condition_in>
-  <arc.welcome>ARC - Advanced Reactor Control. Parancsok: "help".</arc.welcome>
+  <arc.welcome>ARC - Advanced Reactor Control. Parancsok: "súgó".</arc.welcome>
   <arc.status.noreactor>Nincs reaktorkapcsolat.</arc.status.noreactor>
   <arc.status.nopower>Nincs áram.</arc.status.nopower>
   <arc.status.header>ARC {master} / {mode}. Reaktorok: {n}.</arc.status.header>
   <arc.status.reactor>Reaktor {n}: T={t} C  hasadás={f}%  turbina={u}%  üzemanyag={fuel}  kondíció={c}%</arc.status.reactor>
-  <arc.status.tripped>A védelmirögzítés aktív. 45 C alatt írd be: "restart".</arc.status.tripped>
+  <arc.status.tripped>A védelmirögzítés aktív. 45 C alatt írd be: "újraindítás".</arc.status.tripped>
   <arc.status.limit>Teljesítménykorlát: {kw} kW.</arc.status.limit>
   <arc.wiring.missing>Reaktor {n}: hiányzó vezetékek: {pins}</arc.wiring.missing>
   <arc.hp.warn>[FIGYELMEZTETÉS] A(z) {n}. reaktor hőmérséklete {t} C. A hasadás csökkentve.</arc.hp.warn>
@@ -22,7 +22,7 @@
   <arc.cond.degraded>[FIGYELMEZTETÉS] Az ARC terminál {x}%-on van. Az irányítás lassabb és pontatlanabb.</arc.cond.degraded>
   <arc.cond.reduced>[FIGYELMEZTETÉS] Az ARC terminál {x}%-on van. Csak biztonságos üresjárat, korlátozott teljesítmény.</arc.cond.reduced>
   <arc.cond.broken>[RIASZTÁS] Az ARC terminál tönkrement. A reaktorok hideg leállásban vannak. Javítsd csavarhúzóval.</arc.cond.broken>
-  <arc.cmd.unknown>Ismeretlen parancs. A listához írd be: "help".</arc.cmd.unknown>
+  <arc.cmd.unknown>Ismeretlen parancs. A listához írd be: "súgó".</arc.cmd.unknown>
   <arc.cmd.badinput>Ezt nem sikerült értelmezni. {hint}</arc.cmd.badinput>
   <arc.cmd.on>Az ARC be van kapcsolva.</arc.cmd.on>
   <arc.cmd.off>Az ARC ki van kapcsolva. A reaktort nem irányítja.</arc.cmd.off>
@@ -30,10 +30,10 @@
   <arc.cmd.manual>Kézi üzemmód. A reaktorkonzol nincs zárolva. A védelmek továbbra is érvényesek.</arc.cmd.manual>
   <arc.cmd.value>Jelenlegi érték: {v}</arc.cmd.value>
   <arc.cmd.needauto>Ez a parancs csak automatikus üzemmódban használható.</arc.cmd.needauto>
-  <arc.cmd.needmanual>Ez a parancs csak kézi üzemmódban használható. Előbb írd be: "manual". Rádión: "arc manual".</arc.cmd.needmanual>
-  <arc.cmd.needon>Az ARC ki van kapcsolva. Előbb írd be: "on". Rádión: "arc on".</arc.cmd.needon>
+  <arc.cmd.needmanual>Ez a parancs csak kézi üzemmódban használható. Előbb írd be: "kézi". Rádión: "arc kézi".</arc.cmd.needmanual>
+  <arc.cmd.needon>Az ARC ki van kapcsolva. Előbb írd be: "be". Rádión: "arc be".</arc.cmd.needon>
   <arc.cmd.restart.ok>Újraindítva.</arc.cmd.restart.ok>
-  <arc.cmd.restart.wait>A hőmérséklet {t} C. Várd meg, amíg 45 C alá csökken, majd írd be: arc restart.</arc.cmd.restart.wait>
+  <arc.cmd.restart.wait>A hőmérséklet {t} C. Várd meg, amíg 45 C alá csökken, majd írd be: arc újraindítás.</arc.cmd.restart.wait>
   <arc.cmd.restart.none>Nincs feloldandó védelmirögzítés.</arc.cmd.restart.none>
   <arc.cmd.limit.off>A teljesítménykorlát ki van kapcsolva.</arc.cmd.limit.off>
   <arc.cmd.limit.on>A teljesítménykorlát {kw} kW.</arc.cmd.limit.on>
@@ -49,7 +49,7 @@
   <arc.help.manual>Kézi üzemmódra vált. A személyzet a konzolon is állíthatja a reaktort.</arc.help.manual>
   <arc.help.fission>Kézi üzemmód: a hasadási arány beállítása, 0-100. Szám nélkül a jelenlegi értéket írja ki.</arc.help.fission>
   <arc.help.turbine>Kézi üzemmód: a turbina teljesítményének beállítása, 0-100. Szám nélkül a jelenlegi értéket írja ki.</arc.help.turbine>
-  <arc.help.limit>A reaktorok együttes teljesítményének felső korlátja kW-ban, vagy "arc limit off". Érték nélkül a korlátot írja ki.</arc.help.limit>
+  <arc.help.limit>A reaktorok együttes teljesítményének felső korlátja kW-ban, vagy "arc korlát ki". Érték nélkül a korlátot írja ki.</arc.help.limit>
   <arc.help.hp>A hővédelem be- vagy kikapcsolása. A magolvadásvédelem nem kapcsolható ki.</arc.help.hp>
   <arc.help.restart>Feloldja a védelmirögzítést vagy a hideg leállást, és újraindít, de csak 45 C alatt.</arc.help.restart>
   <arc.help.autorestart>Leoldás után 45 C alatt magától újraindít. Alapértelmezés szerint be van kapcsolva.</arc.help.autorestart>
@@ -76,10 +76,8 @@
   <arc.cmd.batteryprio.on>Az akkumulátor-elsőbbség be van kapcsolva.</arc.cmd.batteryprio.on>
   <arc.cmd.batteryprio.off>Az akkumulátor-elsőbbség ki van kapcsolva. A reaktor viszi a terhelést.</arc.cmd.batteryprio.off>
   <arc.cmd.batterycharge>Akkumulátortöltés: {v}.</arc.cmd.batterycharge>
-  <arc.cmd.chat.on>Az ARC csevegőüzenetei és rádiós riasztásai be vannak kapcsolva.</arc.cmd.chat.on>
-  <arc.cmd.chat.off>Az ARC csevegőüzenetei és rádiós riasztásai ki vannak kapcsolva.</arc.cmd.chat.off>
-  <arc.cmd.radio.on>A rádióparancsok és a rádiós riasztások be vannak kapcsolva.</arc.cmd.radio.on>
-  <arc.cmd.radio.off>A rádióparancsok és a rádiós riasztások ki vannak kapcsolva. A terminál továbbra is fogadja a begépelt parancsokat.</arc.cmd.radio.off>
+  <arc.cmd.radio.on>A rádió be van kapcsolva: az ARC fogadja a rádióparancsokat, és küldi a rádiós riasztásait.</arc.cmd.radio.on>
+  <arc.cmd.radio.off>A rádió ki van kapcsolva: nincs rádióparancs és nincs rádiós riasztás. A terminál továbbra is fogadja a begépelt parancsokat.</arc.cmd.radio.off>
   <arc.cmd.alarm.on>A riasztóhang be van kapcsolva.</arc.cmd.alarm.on>
   <arc.cmd.alarm.off>A riasztóhang ki van kapcsolva.</arc.cmd.alarm.off>
   <arc.cmd.alarm.test>Riasztás teszt.</arc.cmd.alarm.test>
@@ -105,106 +103,101 @@
   <arc.status.batteryitem>Akkumulátor {name}: {x}% (ugyanazon a hálózaton).</arc.status.batteryitem>
   <arc.status.batteryother>Akkumulátor {name}: {x}% (külön hálózaton).</arc.status.batteryother>
   <arc.help.fuelwarn>Rúdonkénti üzemanyag-figyelmeztetés, 1-50 százalék. Alapértelmezés: 5.</arc.help.fuelwarn>
-  <arc.help.cond>Reaktorkondíció-figyelmeztetés, 0-100, vagy off. Alapértelmezés: 30.</arc.help.cond>
+  <arc.help.cond>Reaktorkondíció-figyelmeztetés, 0-100, vagy ki. Alapértelmezés: 30.</arc.help.cond>
   <arc.help.overload>Túlterhelés-figyelmeztetés be vagy ki. Alapértelmezés: be.</arc.help.overload>
-  <arc.help.battery>Akkumulátorkezelés: arc battery on|off, prio on|off, charge on|off|auto, reserve 0-100. Alap: on, prio on, charge auto, reserve 10.</arc.help.battery>
-  <arc.help.pin>Csak a kapitány: arc pin set 1234 vagy arc pin clear. A PIN négy számjegy, amikor a terminál kéri.</arc.help.pin>
+  <arc.help.battery>Akkumulátorkezelés: arc akku be|ki, elsőbbség be|ki, töltés be|ki|automata, tartalék 0-100. Alap: be, elsőbbség be, töltés automata, tartalék 10.</arc.help.battery>
+  <arc.help.pin>Csak a kapitány: arc pin új 1234 vagy arc pin töröl. A PIN négy számjegy, amikor a terminál kéri.</arc.help.pin>
   <arc.help.lockdown>Csak a kapitány: a terminálparancsok zárolása vagy feloldása. A vezérlés tovább fut.</arc.help.lockdown>
-  <arc.help.chat>Az ARC csevegőüzeneteinek és rádiós riasztásainak főkapcsolója.</arc.help.chat>
-  <arc.help.radio>Rádióparancsok fogadása vagy elutasítása; kikapcsolva a rádiós riasztások is elnémulnak. Alapértelmezés: be.</arc.help.radio>
-  <arc.help.alarm>Riasztóhang be, ki, vagy teszt.</arc.help.alarm>
+  <arc.help.radio>Rádióparancsok és az ARC rádiós riasztásai be vagy ki. Alapértelmezés: be.</arc.help.radio>
+  <arc.help.alarm>Riasztóhang be, ki, vagy próba.</arc.help.alarm>
   <arc.help.light>Riasztófény be vagy ki.</arc.help.light>
   <arc.help.log>Az utolsó n esemény. Alap: 10, legfeljebb 50.</arc.help.log>
-  <arc.cmd.unknown.radio>Ismeretlen parancs. A listához írd be: "arc help".</arc.cmd.unknown.radio>
-  <arc.help.help>A help listázza a parancsokat; a help &lt;parancs&gt; egy parancsot ír le.</arc.help.help>
-  <arc.help.help.radio>Az arc help listázza a parancsokat; az arc help &lt;parancs&gt; egy parancsot ír le. Rádión az arc előtag kötelező.</arc.help.help.radio>
+  <arc.cmd.unknown.radio>Ismeretlen parancs. A listához írd be: "arc súgó".</arc.cmd.unknown.radio>
+  <arc.help.help>A súgó listázza a parancsokat; a súgó &lt;parancs&gt; egy parancsot ír le.</arc.help.help>
+  <arc.help.help.radio>Az arc súgó listázza a parancsokat; az arc súgó &lt;parancs&gt; egy parancsot ír le. Rádión az arc előtag kötelező.</arc.help.help.radio>
   <arc.help.status.desc>A főkapcsolót, az üzemmódot, a védelmeket, a bekötést, a reaktorokat és az akkumulátorokat mutatja.</arc.help.status.desc>
-  <arc.help.status.usage>{p}status</arc.help.status.usage>
-  <arc.help.status.example>{p}status</arc.help.status.example>
+  <arc.help.status.usage>{p}állapot</arc.help.status.usage>
+  <arc.help.status.example>{p}állapot</arc.help.status.example>
   <arc.help.status.values>Nincs paraméter.</arc.help.status.values>
   <arc.help.on.desc>Bekapcsolja az ARC-t. Alapból ki van kapcsolva. A védelem és a vezérlés addig nem fut.</arc.help.on.desc>
-  <arc.help.on.usage>{p}on</arc.help.on.usage>
-  <arc.help.on.example>{p}on</arc.help.on.example>
+  <arc.help.on.usage>{p}be</arc.help.on.usage>
+  <arc.help.on.example>{p}be</arc.help.on.example>
   <arc.help.on.values>Nincs paraméter.</arc.help.on.values>
   <arc.help.off.desc>Kikapcsolja az ARC-t. A vezérlés, a védelmek és az akkumulátorkezelés leáll, a reaktorkonzol feloldódik.</arc.help.off.desc>
-  <arc.help.off.usage>{p}off</arc.help.off.usage>
-  <arc.help.off.example>{p}off</arc.help.off.example>
+  <arc.help.off.usage>{p}ki</arc.help.off.usage>
+  <arc.help.off.example>{p}ki</arc.help.off.example>
   <arc.help.off.values>Nincs paraméter.</arc.help.off.values>
   <arc.help.auto.desc>Automatikus üzemmódra vált (ez az alapértelmezett). Az ARC a terhelés alapján állítja a hasadást és a turbinát.</arc.help.auto.desc>
-  <arc.help.auto.usage>{p}auto</arc.help.auto.usage>
-  <arc.help.auto.example>{p}auto</arc.help.auto.example>
+  <arc.help.auto.usage>{p}automata</arc.help.auto.usage>
+  <arc.help.auto.example>{p}automata</arc.help.auto.example>
   <arc.help.auto.values>Nincs paraméter.</arc.help.auto.values>
   <arc.help.manual.desc>Kézi üzemmódra vált. A személyzet a konzolon is állíthatja a reaktort. A védelmek továbbra is érvényesek.</arc.help.manual.desc>
-  <arc.help.manual.usage>{p}manual</arc.help.manual.usage>
-  <arc.help.manual.example>{p}manual</arc.help.manual.example>
+  <arc.help.manual.usage>{p}kézi</arc.help.manual.usage>
+  <arc.help.manual.example>{p}kézi</arc.help.manual.example>
   <arc.help.manual.values>Nincs paraméter.</arc.help.manual.values>
   <arc.help.fission.desc>Kézi üzemmód: a hasadási arány alapjelének beállítása. Szám nélkül a jelenlegi értéket írja ki.</arc.help.fission.desc>
-  <arc.help.fission.usage>{p}fission [0-100]</arc.help.fission.usage>
-  <arc.help.fission.example>{p}fission 50</arc.help.fission.example>
+  <arc.help.fission.usage>{p}hasadás [0-100]</arc.help.fission.usage>
+  <arc.help.fission.example>{p}hasadás 50</arc.help.fission.example>
   <arc.help.fission.values>0 és 100 közötti szám, vagy érték nélkül a jelenlegi alapjel. A százalékjel nem kötelező.</arc.help.fission.values>
   <arc.help.turbine.desc>Kézi üzemmód: a turbina teljesítményének alapjele. Szám nélkül a jelenlegi értéket írja ki.</arc.help.turbine.desc>
-  <arc.help.turbine.usage>{p}turbine [0-100]</arc.help.turbine.usage>
-  <arc.help.turbine.example>{p}turbine 40</arc.help.turbine.example>
+  <arc.help.turbine.usage>{p}turbina [0-100]</arc.help.turbine.usage>
+  <arc.help.turbine.example>{p}turbina 40</arc.help.turbine.example>
   <arc.help.turbine.values>0 és 100 közötti szám, vagy érték nélkül a jelenlegi alapjel. A százalékjel nem kötelező.</arc.help.turbine.values>
   <arc.help.limit.desc>A vezérelt reaktorok együttes teljesítményének felső korlátja kW-ban. Érték nélkül a korlátot írja ki.</arc.help.limit.desc>
-  <arc.help.limit.usage>{p}limit &lt;kW&gt; | {p}limit off</arc.help.limit.usage>
-  <arc.help.limit.example>{p}limit 4000</arc.help.limit.example>
-  <arc.help.limit.values>0 vagy nagyobb kW-érték, vagy off. Alapértelmezés: off.</arc.help.limit.values>
+  <arc.help.limit.usage>{p}korlát &lt;kW&gt; | {p}korlát ki</arc.help.limit.usage>
+  <arc.help.limit.example>{p}korlát 4000</arc.help.limit.example>
+  <arc.help.limit.values>0 vagy nagyobb kW-érték, vagy ki. Alapértelmezés: ki.</arc.help.limit.values>
   <arc.help.hp.desc>A hővédelem be- vagy kikapcsolása. A magolvadásvédelem nem kapcsolható ki.</arc.help.hp.desc>
-  <arc.help.hp.usage>{p}hp [on|off]</arc.help.hp.usage>
-  <arc.help.hp.example>{p}hp off</arc.help.hp.example>
-  <arc.help.hp.values>on, off, vagy érték nélkül a jelenlegi beállítás. Alapértelmezés: on.</arc.help.hp.values>
+  <arc.help.hp.usage>{p}hővédelem [be|ki]</arc.help.hp.usage>
+  <arc.help.hp.example>{p}hővédelem ki</arc.help.hp.example>
+  <arc.help.hp.values>be, ki, vagy érték nélkül a jelenlegi beállítás. Alapértelmezés: be.</arc.help.hp.values>
   <arc.help.restart.desc>Feloldja a védelmirögzítést, a vészleállítást vagy az áramkiesés utáni hideg leállást, és újraindít.</arc.help.restart.desc>
-  <arc.help.restart.usage>{p}restart</arc.help.restart.usage>
-  <arc.help.restart.example>{p}restart</arc.help.restart.example>
+  <arc.help.restart.usage>{p}újraindítás</arc.help.restart.usage>
+  <arc.help.restart.example>{p}újraindítás</arc.help.restart.example>
   <arc.help.restart.values>Nincs paraméter. Csak 45 C alatt működik.</arc.help.restart.values>
   <arc.help.autorestart.desc>Leoldás után 45 C alatt magától újraindít.</arc.help.autorestart.desc>
-  <arc.help.autorestart.usage>{p}autorestart [on|off]</arc.help.autorestart.usage>
-  <arc.help.autorestart.example>{p}autorestart on</arc.help.autorestart.example>
-  <arc.help.autorestart.values>on, off, vagy érték nélkül a jelenlegi beállítás. Alapértelmezés: on.</arc.help.autorestart.values>
+  <arc.help.autorestart.usage>{p}önindítás [be|ki]</arc.help.autorestart.usage>
+  <arc.help.autorestart.example>{p}önindítás be</arc.help.autorestart.example>
+  <arc.help.autorestart.values>be, ki, vagy érték nélkül a jelenlegi beállítás. Alapértelmezés: be.</arc.help.autorestart.values>
   <arc.help.fuelwarn.desc>Rúdonkénti üzemanyag-figyelmeztetés küszöbe, százalékban.</arc.help.fuelwarn.desc>
-  <arc.help.fuelwarn.usage>{p}fuelwarn [1-50]</arc.help.fuelwarn.usage>
-  <arc.help.fuelwarn.example>{p}fuelwarn 10</arc.help.fuelwarn.example>
+  <arc.help.fuelwarn.usage>{p}rúdjelzés [1-50]</arc.help.fuelwarn.usage>
+  <arc.help.fuelwarn.example>{p}rúdjelzés 10</arc.help.fuelwarn.example>
   <arc.help.fuelwarn.values>1 és 50 közötti szám, vagy érték nélkül a jelenlegi küszöb. Alapértelmezés: 5.</arc.help.fuelwarn.values>
   <arc.help.cond.desc>Reaktorkondíció-figyelmeztetés küszöbe, százalékban.</arc.help.cond.desc>
-  <arc.help.cond.usage>{p}cond [0-100] | {p}cond off</arc.help.cond.usage>
-  <arc.help.cond.example>{p}cond 25</arc.help.cond.example>
-  <arc.help.cond.values>0 és 100 közötti szám, off, vagy érték nélkül a jelenlegi küszöb. Alapértelmezés: 30.</arc.help.cond.values>
+  <arc.help.cond.usage>{p}épség [0-100] | {p}épség ki</arc.help.cond.usage>
+  <arc.help.cond.example>{p}épség 25</arc.help.cond.example>
+  <arc.help.cond.values>0 és 100 közötti szám, ki, vagy érték nélkül a jelenlegi küszöb. Alapértelmezés: 30.</arc.help.cond.values>
   <arc.help.overload.desc>Túlterhelés-figyelmeztetés, ha a terhelés tartósan nagyobb, mint amit a reaktorok és az akkumulátorok el tudnak látni.</arc.help.overload.desc>
-  <arc.help.overload.usage>{p}overload [on|off]</arc.help.overload.usage>
-  <arc.help.overload.example>{p}overload off</arc.help.overload.example>
-  <arc.help.overload.values>on, off, vagy érték nélkül a jelenlegi beállítás. Alapértelmezés: on.</arc.help.overload.values>
+  <arc.help.overload.usage>{p}túlterhelés [be|ki]</arc.help.overload.usage>
+  <arc.help.overload.example>{p}túlterhelés ki</arc.help.overload.example>
+  <arc.help.overload.values>be, ki, vagy érték nélkül a jelenlegi beállítás. Alapértelmezés: be.</arc.help.overload.values>
   <arc.help.battery.desc>Akkumulátorkezelés: bekapcsolás, elsőbbség, töltés vagy tartalék.</arc.help.battery.desc>
-  <arc.help.battery.usage>{p}battery [on|off] | {p}battery prio [on|off] | {p}battery charge [on|off|auto] | {p}battery reserve [0-100]</arc.help.battery.usage>
-  <arc.help.battery.example>{p}battery prio on</arc.help.battery.example>
-  <arc.help.battery.values>on vagy off (kezelés), prio on vagy off (alap: on), charge on, off vagy auto (alap: auto), reserve 0-100 (alap: 10).</arc.help.battery.values>
+  <arc.help.battery.usage>{p}akku [be|ki] | {p}akku elsőbbség [be|ki] | {p}akku töltés [be|ki|automata] | {p}akku tartalék [0-100]</arc.help.battery.usage>
+  <arc.help.battery.example>{p}akku elsőbbség be</arc.help.battery.example>
+  <arc.help.battery.values>be vagy ki (kezelés), elsőbbség be vagy ki (alap: be), töltés be, ki vagy automata (alap: automata), tartalék 0-100 (alap: 10).</arc.help.battery.values>
   <arc.help.pin.desc>Csak a kapitány: 4 számjegyű PIN beállítása vagy törlése. A PIN megadása nem parancs: csak a számjegyeket kell beírni, amikor a terminál kéri.</arc.help.pin.desc>
-  <arc.help.pin.usage>{p}pin set &lt;4 számjegy&gt; | {p}pin clear</arc.help.pin.usage>
-  <arc.help.pin.example>{p}pin set 1234</arc.help.pin.example>
-  <arc.help.pin.values>set és pontosan négy számjegy, vagy clear. Alapértelmezés: nincs PIN.</arc.help.pin.values>
+  <arc.help.pin.usage>{p}pin új &lt;4 számjegy&gt; | {p}pin töröl</arc.help.pin.usage>
+  <arc.help.pin.example>{p}pin új 1234</arc.help.pin.example>
+  <arc.help.pin.values>új (vagy beállít) és pontosan négy számjegy, vagy töröl. Alapértelmezés: nincs PIN.</arc.help.pin.values>
   <arc.help.lockdown.desc>Csak a kapitány: a terminálparancsok zárolása vagy feloldása. A vezérlés az utolsó beállításokkal tovább fut.</arc.help.lockdown.desc>
-  <arc.help.lockdown.usage>{p}lockdown [on|off]</arc.help.lockdown.usage>
-  <arc.help.lockdown.example>{p}lockdown off</arc.help.lockdown.example>
-  <arc.help.lockdown.values>on, off, vagy érték nélkül a jelenlegi beállítás. Alapértelmezés: off.</arc.help.lockdown.values>
-  <arc.help.chat.desc>Az ARC csevegőüzeneteinek főkapcsolója, a saját rádiós riasztásait is beleértve: védelmi leállás, túlmelegedés, fogyóban lévő fűtőrúd, a reaktor romló állapota, túlterhelés és áramkimaradás. Minden eseményről egyszer szól, mindenkinek, akinek működő rádiója van a terminál hatótávolságán belül; újra csak akkor, ha a helyzet közben rendeződött. A radio beállításnak is bekapcsolva kell lennie. A terminál kijelzőjét nem érinti.</arc.help.chat.desc>
-  <arc.help.chat.usage>{p}chat [on|off]</arc.help.chat.usage>
-  <arc.help.chat.example>{p}chat off</arc.help.chat.example>
-  <arc.help.chat.values>on, off, vagy érték nélkül a jelenlegi beállítás. Alapértelmezés: on.</arc.help.chat.values>
-  <arc.help.radio.desc>Rádióparancsok fogadása vagy elutasítása. Kikapcsolva az ARC rádiós riasztásai is elnémulnak, a terminál viszont továbbra is fogadja a begépelt parancsokat.</arc.help.radio.desc>
-  <arc.help.radio.usage>{p}radio [on|off]</arc.help.radio.usage>
-  <arc.help.radio.example>{p}radio off</arc.help.radio.example>
-  <arc.help.radio.values>on, off, vagy érték nélkül a jelenlegi beállítás. Alapértelmezés: on.</arc.help.radio.values>
+  <arc.help.lockdown.usage>{p}zárolás [be|ki]</arc.help.lockdown.usage>
+  <arc.help.lockdown.example>{p}zárolás ki</arc.help.lockdown.example>
+  <arc.help.lockdown.values>be, ki, vagy érték nélkül a jelenlegi beállítás. Alapértelmezés: ki.</arc.help.lockdown.values>
+  <arc.help.radio.desc>Az ARC rádiójának be- és kikapcsolása: a rádióparancsok fogadása és a saját rádiós riasztások küldése (védelmi leállás, túlmelegedés, fogyóban lévő fűtőrúd, a reaktor romló állapota, túlterhelés, áramkimaradás). Minden riasztás egyszer szól mindenkinek, akinek működő rádiója van a terminál hatótávolságán belül, és újra csak akkor, ha a helyzet közben rendeződött. Kikapcsolva a terminál továbbra is fogadja a begépelt parancsokat.</arc.help.radio.desc>
+  <arc.help.radio.usage>{p}rádió [be|ki]</arc.help.radio.usage>
+  <arc.help.radio.example>{p}rádió ki</arc.help.radio.example>
+  <arc.help.radio.values>be, ki, vagy érték nélkül a jelenlegi beállítás. Alapértelmezés: be.</arc.help.radio.values>
   <arc.help.alarm.desc>A riasztóhang be- vagy kikapcsolása, vagy egy teszt.</arc.help.alarm.desc>
-  <arc.help.alarm.usage>{p}alarm [on|off|test]</arc.help.alarm.usage>
-  <arc.help.alarm.example>{p}alarm test</arc.help.alarm.example>
-  <arc.help.alarm.values>on, off, test, vagy érték nélkül a jelenlegi beállítás. Alapértelmezés: on.</arc.help.alarm.values>
+  <arc.help.alarm.usage>{p}sziréna [be|ki|próba]</arc.help.alarm.usage>
+  <arc.help.alarm.example>{p}sziréna próba</arc.help.alarm.example>
+  <arc.help.alarm.values>be, ki, próba, vagy érték nélkül a jelenlegi beállítás. Alapértelmezés: be.</arc.help.alarm.values>
   <arc.help.light.desc>A riasztófény be- vagy kikapcsolása.</arc.help.light.desc>
-  <arc.help.light.usage>{p}light [on|off]</arc.help.light.usage>
-  <arc.help.light.example>{p}light off</arc.help.light.example>
-  <arc.help.light.values>on, off, vagy érték nélkül a jelenlegi beállítás. Alapértelmezés: on.</arc.help.light.values>
+  <arc.help.light.usage>{p}fény [be|ki]</arc.help.light.usage>
+  <arc.help.light.example>{p}fény ki</arc.help.light.example>
+  <arc.help.light.values>be, ki, vagy érték nélkül a jelenlegi beállítás. Alapértelmezés: be.</arc.help.light.values>
   <arc.help.log.desc>Az utolsó eseményeket mutatja (védelem, újraindítás, riasztás, zár, sikertelen PIN).</arc.help.log.desc>
-  <arc.help.log.usage>{p}log [n]</arc.help.log.usage>
-  <arc.help.log.example>{p}log 20</arc.help.log.example>
+  <arc.help.log.usage>{p}napló [n]</arc.help.log.usage>
+  <arc.help.log.example>{p}napló 20</arc.help.log.example>
   <arc.help.log.values>Opcionális darabszám, 1-től 50-ig. Alapértelmezés: 10.</arc.help.log.values>
   <arc.status.title>ARC ÁLLAPOT</arc.status.title>
   <arc.help.title>ARC SÚGÓ</arc.help.title>
@@ -257,8 +250,8 @@
   <arc.help.topic.access>hozzáférés</arc.help.topic.access>
   <arc.help.topic.alerts>riasztás</arc.help.topic.alerts>
   <arc.help.topic.info>infó</arc.help.topic.info>
-  <arc.help.footer>Részletekért írd be: "help &lt;téma&gt;" vagy "help &lt;parancs&gt;".</arc.help.footer>
-  <arc.help.footer.radio>Részletekért írd be: "arc help &lt;téma&gt;" vagy "arc help &lt;parancs&gt;".</arc.help.footer.radio>
+  <arc.help.footer>Részletekért írd be: "súgó &lt;téma&gt;" vagy "súgó &lt;parancs&gt;".</arc.help.footer>
+  <arc.help.footer.radio>Részletekért írd be: "arc súgó &lt;téma&gt;" vagy "arc súgó &lt;parancs&gt;".</arc.help.footer.radio>
   <arc.log.trimmed>Az utolsó {shown} esemény látszik a(z) {total} közül (sorkorlát).</arc.log.trimmed>
   <arc.help.help.brief>Parancsok listája, vagy egy részletei.</arc.help.help.brief>
   <arc.help.status.brief>ARC, reaktorok, rudak, akkumulátorok.</arc.help.status.brief>
@@ -268,7 +261,7 @@
   <arc.help.manual.brief>Kézi mód; a konzol nincs zárolva.</arc.help.manual.brief>
   <arc.help.fission.brief>Kézi: hasadási ráta 0-100.</arc.help.fission.brief>
   <arc.help.turbine.brief>Kézi: turbinakimenet 0-100.</arc.help.turbine.brief>
-  <arc.help.limit.brief>Összteljesítmény korlátja kW-ban, vagy off.</arc.help.limit.brief>
+  <arc.help.limit.brief>Összteljesítmény korlátja kW-ban, vagy ki.</arc.help.limit.brief>
   <arc.help.hp.brief>Hővédelem be vagy ki.</arc.help.hp.brief>
   <arc.help.restart.brief>Leállás törlése, 45 C alatt.</arc.help.restart.brief>
   <arc.help.autorestart.brief>Önálló újraindítás 45 C alatt.</arc.help.autorestart.brief>
@@ -278,11 +271,50 @@
   <arc.help.battery.brief>Akkumulátorkezelés és elsőbbség.</arc.help.battery.brief>
   <arc.help.pin.brief>Kapitány: 4 jegyű PIN beállítása vagy törlése.</arc.help.pin.brief>
   <arc.help.lockdown.brief>Kapitány: a terminálparancsok zárolása.</arc.help.lockdown.brief>
-  <arc.help.chat.brief>ARC csevegőüzenetek és rádiós riasztások be vagy ki.</arc.help.chat.brief>
-  <arc.help.radio.brief>Rádióparancsok és riasztások engedése vagy tiltása.</arc.help.radio.brief>
-  <arc.help.alarm.brief>Riasztóhang be, ki, vagy teszt.</arc.help.alarm.brief>
+  <arc.help.radio.brief>Rádióparancsok és riasztások be vagy ki.</arc.help.radio.brief>
+  <arc.help.alarm.brief>Riasztóhang be, ki, vagy próba.</arc.help.alarm.brief>
   <arc.help.light.brief>Riasztófény be vagy ki.</arc.help.light.brief>
   <arc.help.log.brief>Az utolsó események (alapból 10).</arc.help.log.brief>
+  <arc.help.fuel.desc>Csak a bekötött reaktorok fűtőrudait listázza, rudanként egy sorban, ugyanazokkal a színekkel, mint az állapotjelentés.</arc.help.fuel.desc>
+  <arc.help.fuel.usage>{p}rudak</arc.help.fuel.usage>
+  <arc.help.fuel.example>{p}rudak</arc.help.fuel.example>
+  <arc.help.fuel.values>Nincs paraméter.</arc.help.fuel.values>
+  <arc.help.fuel.brief>Csak a fűtőrudak, soronként egy.</arc.help.fuel.brief>
+  <arc.fuel.none>A bekötött reaktorokban nincs fűtőrúd-foglalat.</arc.fuel.none>
+  <arc.console.overlay.reactor>{n}. reaktor</arc.console.overlay.reactor>
+  <arc.help.englishnote>Az angol parancsszavak is működnek, például "{p}status" vagy "{p}help".</arc.help.englishnote>
+  <arc.kw.help>súgó</arc.kw.help>
+  <arc.kw.status>állapot</arc.kw.status>
+  <arc.kw.fuel>rudak, fűtőrúd</arc.kw.fuel>
+  <arc.kw.log>napló</arc.kw.log>
+  <arc.kw.on>be</arc.kw.on>
+  <arc.kw.off>ki</arc.kw.off>
+  <arc.kw.auto>automata</arc.kw.auto>
+  <arc.kw.manual>kézi</arc.kw.manual>
+  <arc.kw.fission>hasadás</arc.kw.fission>
+  <arc.kw.turbine>turbina</arc.kw.turbine>
+  <arc.kw.limit>korlát</arc.kw.limit>
+  <arc.kw.battery>akku</arc.kw.battery>
+  <arc.kw.hp>hővédelem</arc.kw.hp>
+  <arc.kw.restart>újraindítás</arc.kw.restart>
+  <arc.kw.autorestart>önindítás</arc.kw.autorestart>
+  <arc.kw.fuelwarn>rúdjelzés</arc.kw.fuelwarn>
+  <arc.kw.cond>épség</arc.kw.cond>
+  <arc.kw.overload>túlterhelés</arc.kw.overload>
+  <arc.kw.pin>pin</arc.kw.pin>
+  <arc.kw.lockdown>zárolás</arc.kw.lockdown>
+  <arc.kw.radio>rádió</arc.kw.radio>
+  <arc.kw.alarm>sziréna</arc.kw.alarm>
+  <arc.kw.light>fény</arc.kw.light>
+  <arc.kw.val.on>be</arc.kw.val.on>
+  <arc.kw.val.off>ki</arc.kw.val.off>
+  <arc.kw.val.auto>automata</arc.kw.val.auto>
+  <arc.kw.val.test>próba, teszt</arc.kw.val.test>
+  <arc.kw.battery.prio>elsőbbség</arc.kw.battery.prio>
+  <arc.kw.battery.charge>töltés</arc.kw.battery.charge>
+  <arc.kw.battery.reserve>tartalék</arc.kw.battery.reserve>
+  <arc.kw.pin.set>új, beállít</arc.kw.pin.set>
+  <arc.kw.pin.clear>töröl</arc.kw.pin.clear>
 </infotexts>
 
 

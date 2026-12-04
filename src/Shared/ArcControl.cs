@@ -673,6 +673,9 @@ public partial class ArcTerminal
             return;
         }
 
+        // SPEC 6.4: Hungarian (or English) words to the English command.
+        (cmd, arg) = CommandWordsFor(user).Translate(cmd, arg);
+
         bool lockdownOff = cmd == "lockdown" && (arg?.StartsWith("off", StringComparison.OrdinalIgnoreCase) ?? false);
         if (_lockdown && !lockdownOff)
         {
@@ -807,9 +810,6 @@ public partial class ArcTerminal
             case "lockdown":
                 SetLockdown(arg, user);
                 break;
-            case "chat":
-                SetFlag(arg, ref _chatOn, "arc.cmd.chat.on", "arc.cmd.chat.off");
-                break;
             case "radio":
                 SetFlag(arg, ref _radioOn, "arc.cmd.radio.on", "arc.cmd.radio.off");
                 break;
@@ -818,6 +818,9 @@ public partial class ArcTerminal
                 break;
             case "light":
                 SetFlag(arg, ref _lightOn, "arc.cmd.light.on", "arc.cmd.light.off");
+                break;
+            case "fuel":
+                WriteFuel();
                 break;
             case "log":
                 WriteLog(arg);

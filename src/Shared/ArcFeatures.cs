@@ -31,7 +31,8 @@ public partial class ArcTerminal
     private string _pin = "";
     private bool _lockdown;
     private bool _radioOn = true;
-    private bool _chatOn = true;
+    // 0.0.14 "chat off" (removed in 0.0.15): migrated to "radio off" on load.
+    private bool _legacyChatOff;
     private bool _alarmOn = true;
     private bool _lightOn = true;
     private bool _batteryOn = true;
@@ -85,8 +86,9 @@ public partial class ArcTerminal
     [Serialize(true, IsPropertySaveable.Yes)]
     public bool SavedRadio { get => _radioOn; set => _radioOn = value; }
 
-    [Serialize(true, IsPropertySaveable.Yes)]
-    public bool SavedChat { get => _chatOn; set => _chatOn = value; }
+    // Read from 0.0.14 saves only (never saved again); see OnItemLoaded.
+    [Serialize(true, IsPropertySaveable.No)]
+    public bool SavedChat { get => !_legacyChatOff; set => _legacyChatOff = !value; }
 
     [Serialize(true, IsPropertySaveable.Yes)]
     public bool SavedAlarm { get => _alarmOn; set => _alarmOn = value; }
@@ -940,13 +942,13 @@ public partial class ArcTerminal
 
     /// <summary>
     /// An important event (SPEC 14.2): written to the terminal, and sent once
-    /// on the radio when both "chat" (the alert switch) and "radio" are on.
+    /// on the radio when "radio" is on (since 0.0.15 the only switch).
     /// Every call site raises it once per event and re-arms when it clears.
     /// </summary>
     private void Alert(string text)
     {
         WriteLine(text);
-        if (_chatOn && _radioOn && _outputCapture == null)
+        if (_radioOn && _outputCapture == null)
         {
             SendRadioAlert(text);
         }

@@ -21,6 +21,9 @@ public sealed class Plugin : IBarotraumaPlugin
 
     public void OnContentLoaded()
     {
+#if CLIENT
+        ArcLanguageRestore.Schedule();
+#endif
     }
 
     public void Dispose()

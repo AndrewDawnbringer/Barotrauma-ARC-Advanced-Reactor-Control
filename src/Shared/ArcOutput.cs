@@ -76,8 +76,8 @@ internal static class ArcOutput
         ("control", new[] { "on", "off", "auto", "manual", "fission", "turbine", "limit", "battery" }),
         ("safety", new[] { "hp", "restart", "autorestart", "fuelwarn", "cond", "overload" }),
         ("access", new[] { "pin", "lockdown" }),
-        ("alerts", new[] { "chat", "radio", "alarm", "light" }),
-        ("info", new[] { "help", "status", "log" }),
+        ("alerts", new[] { "radio", "alarm", "light" }),
+        ("info", new[] { "help", "status", "fuel", "log" }),
     };
 
     internal static IEnumerable<string> AllCommands()
@@ -89,6 +89,20 @@ internal static class ArcOutput
                 yield return command;
             }
         }
+    }
+
+    /// <summary>The command word shown in help: the first arc.kw.&lt;id&gt; word of the language (SPEC 6.4).</summary>
+    internal static string Word(Translate tr, string id)
+    {
+        string key = "arc.kw." + id;
+        string words = tr(key);
+        if (string.IsNullOrWhiteSpace(words) || words == key)
+        {
+            return id;
+        }
+
+        int comma = words.IndexOf(',');
+        return (comma >= 0 ? words.Substring(0, comma) : words).Trim();
     }
 
     internal static IEnumerable<string> TopicIds()
@@ -549,7 +563,7 @@ internal static class ArcOutput
                 var commands = new Cell[topic.Commands.Length];
                 for (int i = 0; i < topic.Commands.Length; i++)
                 {
-                    commands[i] = new Cell(prefix + topic.Commands[i]);
+                    commands[i] = new Cell(prefix + Word(tr, topic.Commands[i]));
                 }
 
                 // One command per line under its topic.
@@ -559,18 +573,25 @@ internal static class ArcOutput
             var lines = ArcStatusFormat.Title(tr("arc.help.title"), lay);
             lines.AddRange(ArcStatusFormat.Group(null, rows, lay));
             lines.AddRange(ArcStatusFormat.Wrapped(tr(radio ? "arc.help.footer.radio" : "arc.help.footer"), ArcStatusFormat.Tone.Normal, lay));
+            // Localized help: one note that the English words work as well (empty in English).
+            string note = tr("arc.help.englishnote", ("p", prefix));
+            if (!string.IsNullOrWhiteSpace(note) && note != "arc.help.englishnote")
+            {
+                lines.AddRange(ArcStatusFormat.Wrapped(note, ArcStatusFormat.Tone.Normal, lay));
+            }
+
             return lines;
         }
 
         foreach (var topic in Topics)
         {
-            string label = tr("arc.help.topic." + topic.Id).Trim().ToLowerInvariant();
-            if ((topic.Id == name || label == name) && !IsCommand(name))
+            string label = ArcCommandWords.Fold(tr("arc.help.topic." + topic.Id));
+            if ((topic.Id == name || label == ArcCommandWords.Fold(name)) && !IsCommand(name))
             {
                 var rows = new List<Row>();
                 foreach (string command in topic.Commands)
                 {
-                    rows.Add(Row.Of(prefix + command, tr("arc.help." + command + ".brief")));
+                    rows.Add(Row.Of(prefix + Word(tr, command), tr("arc.help." + command + ".brief")));
                 }
 
                 return ArcStatusFormat.Group(tr("arc.help.topic." + topic.Id), rows, lay);
@@ -603,7 +624,7 @@ internal static class ArcOutput
             detail.Add(Row.Of(tr("arc.lbl.values"), tr("arc.help." + name + ".values")));
         }
 
-        return ArcStatusFormat.Group(prefix + name, detail, lay);
+        return ArcStatusFormat.Group(prefix + Word(tr, name), detail, lay);
     }
 
     private static bool IsCommand(string name)

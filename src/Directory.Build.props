@@ -56,4 +56,8 @@
   <ItemGroup Condition="'$(GameHarmonyPath)' == '' or !Exists('$(GameHarmonyPath)')">
     <PackageReference Include="HarmonyX" Version="2.16.0" ExcludeAssets="runtime" PrivateAssets="all" />
   </ItemGroup>
+  <!-- SPEC 6.4: the localized command words (mod/Texts arc.kw.*) must not collide. Fails the build. -->
+  <Target Name="ArcCheckCommandWords" BeforeTargets="CoreCompile">
+    <Exec Command="python &quot;$(MSBuildThisFileDirectory)..\tools\check_command_words.py&quot;" />
+  </Target>
 </Project>

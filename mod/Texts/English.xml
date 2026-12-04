@@ -76,10 +76,8 @@
   <arc.cmd.batteryprio.on>Battery priority is on.</arc.cmd.batteryprio.on>
   <arc.cmd.batteryprio.off>Battery priority is off. The reactor carries the load.</arc.cmd.batteryprio.off>
   <arc.cmd.batterycharge>Battery charging: {v}.</arc.cmd.batterycharge>
-  <arc.cmd.chat.on>ARC chat messages and radio alerts are on.</arc.cmd.chat.on>
-  <arc.cmd.chat.off>ARC chat messages and radio alerts are off.</arc.cmd.chat.off>
-  <arc.cmd.radio.on>Radio commands and radio alerts are on.</arc.cmd.radio.on>
-  <arc.cmd.radio.off>Radio commands and radio alerts are off. The terminal still accepts typed commands.</arc.cmd.radio.off>
+  <arc.cmd.radio.on>Radio is on: ARC accepts radio commands and sends its radio alerts.</arc.cmd.radio.on>
+  <arc.cmd.radio.off>Radio is off: no radio commands and no radio alerts. The terminal still accepts typed commands.</arc.cmd.radio.off>
   <arc.cmd.alarm.on>Alarm sound is on.</arc.cmd.alarm.on>
   <arc.cmd.alarm.off>Alarm sound is off.</arc.cmd.alarm.off>
   <arc.cmd.alarm.test>Alarm test.</arc.cmd.alarm.test>
@@ -110,8 +108,7 @@
   <arc.help.battery>Battery management: arc battery on|off, prio on|off, charge on|off|auto, reserve 0-100. Defaults: on, prio on, charge auto, reserve 10.</arc.help.battery>
   <arc.help.pin>Captain only: arc pin set 1234 or arc pin clear. Enter the PIN as four digits when prompted.</arc.help.pin>
   <arc.help.lockdown>Captain only: lock or unlock the terminal commands. Control keeps running.</arc.help.lockdown>
-  <arc.help.chat>Master switch for ARC chat messages and radio alerts.</arc.help.chat>
-  <arc.help.radio>Accept or refuse radio commands; off also stops radio alerts. Default on.</arc.help.radio>
+  <arc.help.radio>Radio commands and ARC's radio alerts on or off. Default on.</arc.help.radio>
   <arc.help.alarm>Alarm sound on, off, or test.</arc.help.alarm>
   <arc.help.light>Alarm light on or off.</arc.help.light>
   <arc.help.log>The last n events. Default 10, at most 50.</arc.help.log>
@@ -187,11 +184,7 @@
   <arc.help.lockdown.usage>{p}lockdown [on|off]</arc.help.lockdown.usage>
   <arc.help.lockdown.example>{p}lockdown off</arc.help.lockdown.example>
   <arc.help.lockdown.values>on, off, or no value to print the current setting. Default: off.</arc.help.lockdown.values>
-  <arc.help.chat.desc>Master switch for ARC chat messages, including ARC's own radio alerts: protection trip, overheating, a fuel rod running low, reactor condition, overload and power loss. Each event is sent once to everyone with a working radio within range of the terminal, and again only after it has cleared. radio must be on as well. The terminal display is not affected.</arc.help.chat.desc>
-  <arc.help.chat.usage>{p}chat [on|off]</arc.help.chat.usage>
-  <arc.help.chat.example>{p}chat off</arc.help.chat.example>
-  <arc.help.chat.values>on, off, or no value to print the current setting. Default: on.</arc.help.chat.values>
-  <arc.help.radio.desc>Accept or refuse radio commands. Off also stops ARC's radio alerts. The terminal still accepts typed commands when this is off.</arc.help.radio.desc>
+  <arc.help.radio.desc>Turns ARC's radio on or off: accepting radio commands and sending its own radio alerts (protection trip, overheating, a fuel rod running low, reactor condition, overload, power loss). Each alert is sent once to everyone with a working radio within range of the terminal, and again only after it has cleared. The terminal still accepts typed commands when this is off.</arc.help.radio.desc>
   <arc.help.radio.usage>{p}radio [on|off]</arc.help.radio.usage>
   <arc.help.radio.example>{p}radio off</arc.help.radio.example>
   <arc.help.radio.values>on, off, or no value to print the current setting. Default: on.</arc.help.radio.values>
@@ -279,11 +272,41 @@
   <arc.help.battery.brief>Battery management and priority.</arc.help.battery.brief>
   <arc.help.pin.brief>Captain: set or clear the 4-digit PIN.</arc.help.pin.brief>
   <arc.help.lockdown.brief>Captain: lock the terminal commands.</arc.help.lockdown.brief>
-  <arc.help.chat.brief>ARC chat messages and radio alerts on or off.</arc.help.chat.brief>
-  <arc.help.radio.brief>Accept or refuse radio commands and alerts.</arc.help.radio.brief>
+  <arc.help.radio.brief>Radio commands and alerts on or off.</arc.help.radio.brief>
   <arc.help.alarm.brief>Alarm sound on, off, or test.</arc.help.alarm.brief>
   <arc.help.light.brief>Alarm light on or off.</arc.help.light.brief>
   <arc.help.log.brief>Show the last events (default 10).</arc.help.log.brief>
+  <arc.help.fuel.desc>Lists only the fuel rods of the wired reactors, one rod per line, with the same colours as status.</arc.help.fuel.desc>
+  <arc.help.fuel.usage>{p}fuel</arc.help.fuel.usage>
+  <arc.help.fuel.example>{p}fuel</arc.help.fuel.example>
+  <arc.help.fuel.values>No parameters.</arc.help.fuel.values>
+  <arc.help.fuel.brief>Only the fuel rods, one per line.</arc.help.fuel.brief>
+  <arc.fuel.none>The wired reactors have no fuel rod slots.</arc.fuel.none>
+  <arc.console.overlay.reactor>Reactor {n}</arc.console.overlay.reactor>
+  <arc.help.englishnote></arc.help.englishnote>
+  <arc.kw.help>help</arc.kw.help>
+  <arc.kw.status>status</arc.kw.status>
+  <arc.kw.fuel>fuel</arc.kw.fuel>
+  <arc.kw.log>log</arc.kw.log>
+  <arc.kw.on>on</arc.kw.on>
+  <arc.kw.off>off</arc.kw.off>
+  <arc.kw.auto>auto</arc.kw.auto>
+  <arc.kw.manual>manual</arc.kw.manual>
+  <arc.kw.fission>fission</arc.kw.fission>
+  <arc.kw.turbine>turbine</arc.kw.turbine>
+  <arc.kw.limit>limit</arc.kw.limit>
+  <arc.kw.battery>battery</arc.kw.battery>
+  <arc.kw.hp>hp</arc.kw.hp>
+  <arc.kw.restart>restart</arc.kw.restart>
+  <arc.kw.autorestart>autorestart</arc.kw.autorestart>
+  <arc.kw.fuelwarn>fuelwarn</arc.kw.fuelwarn>
+  <arc.kw.cond>cond</arc.kw.cond>
+  <arc.kw.overload>overload</arc.kw.overload>
+  <arc.kw.pin>pin</arc.kw.pin>
+  <arc.kw.lockdown>lockdown</arc.kw.lockdown>
+  <arc.kw.radio>radio</arc.kw.radio>
+  <arc.kw.alarm>alarm</arc.kw.alarm>
+  <arc.kw.light>light</arc.kw.light>
 </infotexts>
 
 

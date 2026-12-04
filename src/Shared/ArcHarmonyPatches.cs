@@ -675,6 +675,13 @@ internal static class ArcPatchReactorUpdateUI
 
         float stateScale = 0.85f;
         List<string> stateLines = WrapToWidth(stateFont, state, ref stateScale, maxTextW);
+        // Third line: which ARC reactor this is ("Reactor 2" / "2. reaktor"), as in status.
+        int reactorNumber = owner != null && reactor != null ? owner.ReactorNumberOf(reactor) : 0;
+        if (reactorNumber > 0)
+        {
+            string reactorLine = ArcTerminal.T("arc.console.overlay.reactor", ("n", reactorNumber.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            stateLines.AddRange(WrapToWidth(stateFont, reactorLine, ref stateScale, maxTextW));
+        }
         float stateBlockW = 0f;
         float stateBlockH = 0f;
         var stateSizes = new List<Vector2>();
@@ -1038,9 +1045,48 @@ internal static class ArcPatchReactorUpdateUI
 [HarmonyPatch(typeof(Reactor), nameof(Reactor.UpdateHUDComponentSpecific))]
 internal static class ArcPatchReactorUpdateHUD
 {
-    private static void Postfix(Reactor __instance)
+    // SPEC 8.3: vanilla nudges the fission and turbine sliders with the
+    // movement keys (WASD / arrows) whenever AutoTemp is off, and ARC keeps it
+    // off to write its setpoints. That keyboard branch is the only reader of
+    // AutoTemp in UpdateHUDComponentSpecific, so while the console is locked
+    // the private field reads true for the duration of the call (no setter,
+    // no UI side effects) and is restored right after, also on an exception.
+    private static readonly AccessTools.FieldRef<ReactorBase, bool> AutoTempField =
+        AccessTools.FieldRefAccess<ReactorBase, bool>("autoTemp");
+
+    private static void Prefix(Reactor __instance, out bool? __state)
     {
+        __state = null;
+        if (!ArcTerminal.IsReactorConsoleLocked(__instance))
+        {
+            return;
+        }
+
+        __state = AutoTempField(__instance);
+        AutoTempField(__instance) = true;
+    }
+
+    private static void Postfix(Reactor __instance, ref bool? __state)
+    {
+        // Restore before the console visuals read AutoTemp.
+        if (__state is bool autoTemp)
+        {
+            AutoTempField(__instance) = autoTemp;
+            __state = null;
+        }
+
         ArcPatchReactorUpdateUI.ApplyConsoleVisuals(__instance);
+    }
+
+    // Only restores if the original threw (the postfix did not run).
+    private static Exception? Finalizer(Reactor __instance, bool? __state, Exception? __exception)
+    {
+        if (__state is bool autoTemp)
+        {
+            AutoTempField(__instance) = autoTemp;
+        }
+
+        return __exception;
     }
 }
 /// <summary>

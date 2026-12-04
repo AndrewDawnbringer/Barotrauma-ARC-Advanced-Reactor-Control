@@ -63,6 +63,58 @@ public partial class ArcTerminal
         WriteOutput("on", lines, lay);
     }
 
+    /// <summary>"fuel": only the fuel rods of the wired reactors (SPEC 6.2).</summary>
+    private void WriteFuel()
+    {
+        var wired = new List<ReactorInfo>();
+        foreach (ReactorInfo info in GatherReactors())
+        {
+            if (info.Wired)
+            {
+                wired.Add(info);
+            }
+        }
+
+        if (wired.Count == 0)
+        {
+            WriteLine(T("arc.status.noreactor"), ArcStatusFormat.Tone.Error);
+            return;
+        }
+
+        Layout lay = CurrentLayout();
+        List<string> lines = ArcOutput.BuildRods(wired, lay, T);
+        if (lines.Count == 0)
+        {
+            WriteLine(T("arc.fuel.none"), ArcStatusFormat.Tone.Warn);
+            return;
+        }
+
+        WriteOutput("fuel", lines, lay);
+    }
+
+    private readonly Dictionary<Reactor, int> _reactorNumbers = new();
+    private double _reactorNumbersTime = -1.0;
+
+    /// <summary>The reactor's number in status (1, 2, ...), or 0; refreshed at most once a second.</summary>
+    internal int ReactorNumberOf(Reactor reactor)
+    {
+        double now = Timing.TotalTime;
+        if (_reactorNumbersTime < 0.0 || now - _reactorNumbersTime > 1.0)
+        {
+            _reactorNumbers.Clear();
+            int n = 0;
+            foreach (var (wiredReactor, _) in GetWiringReport())
+            {
+                n++;
+                _reactorNumbers[wiredReactor] = n;
+            }
+
+            _reactorNumbersTime = now;
+        }
+
+        return _reactorNumbers.TryGetValue(reactor, out int number) ? number : 0;
+    }
+
     private List<ReactorInfo> GatherReactors()
     {
         var list = new List<ReactorInfo>();

@@ -90,6 +90,16 @@ public partial class ArcTerminal : Powered, IServerSerializable
     public override void OnItemLoaded()
     {
         base.OnItemLoaded();
+        if (_legacyChatOff)
+        {
+            // 0.0.14 "chat off" kept ARC silent on the radio; since 0.0.15 "radio off" does that.
+            _legacyChatOff = false;
+            if (_radioOn)
+            {
+                _radioOn = false;
+                DebugLog("Saved \"chat off\" from 0.0.14 migrated to \"radio off\".");
+            }
+        }
         _terminal = FindTerminalComponent(Item);
         SuppressInGameComponentEditing(Item);
         if (_terminal != null)

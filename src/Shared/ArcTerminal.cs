@@ -55,6 +55,10 @@ public partial class ArcTerminal : Powered, IServerSerializable
 
     private readonly Dictionary<Item, Dictionary<int, bool>> _fuelWarnLatched = new();
 
+    // SPEC 4.4: per input pin and per source, when a signal last arrived.
+    private readonly ArcSignalRecord _signalRecord = new();
+    private float _signalPruneTimer;
+
     // The official reference assemblies mark Terminal as internal, so the
     // component is reached through Item.Components and reflection (SPEC 6).
     private ItemComponent? _terminal;
@@ -99,9 +103,47 @@ public partial class ArcTerminal : Powered, IServerSerializable
         EnsureWelcome();
     }
 
+    /// <summary>
+    /// SPEC 4.4: remember which source sent on which input, per pin and per
+    /// source, so several reactors can share one input. A logic item in
+    /// between sends its own signal (source = that item), so it still breaks
+    /// the link.
+    /// </summary>
+    public override void ReceiveSignal(Signal signal, Connection connection)
+    {
+        base.ReceiveSignal(signal, connection);
+        if (connection != null && !connection.IsOutput && signal.source != null)
+        {
+            _signalRecord.Record(connection.Name, signal.source, Timing.TotalTime);
+        }
+    }
+
+    /// <summary>
+    /// The terminal item is removed (the sub is unloaded at the end of a round
+    /// or of an editor test, or the item is deleted): drop this terminal's
+    /// reactor ownership and every dead owner, the signal record, and the
+    /// cached console lock overlays, so nothing points at the old items.
+    /// </summary>
+    protected override void RemoveComponentSpecific()
+    {
+        base.RemoveComponentSpecific();
+        ForgetOwnership();
+        _signalRecord.Clear();
+#if CLIENT
+        ArcPatchReactorUpdateUI.ClearOverlays();
+#endif
+    }
+
     public override void Update(float deltaTime, Camera cam)
     {
         base.Update(deltaTime, cam);
+        _signalPruneTimer += deltaTime;
+        if (_signalPruneTimer >= 5f)
+        {
+            _signalPruneTimer = 0f;
+            _signalRecord.Prune(source => source is Item item && item.Removed, Timing.TotalTime, 10.0);
+        }
+
         if (!IsNetworkClient)
         {
             EnsureWelcome();
@@ -1054,10 +1096,12 @@ public partial class ArcTerminal : Powered, IServerSerializable
         return false;
     }
 
-    private static bool IsFreshSignalFrom(Connection input, Item reactorItem)
+    private bool IsFreshSignalFrom(Connection input, Item reactorItem)
     {
-        Signal signal = input.LastReceivedSignal;
-        return signal.source == reactorItem && signal.TimeSinceCreated <= InputSignalFreshSeconds;
+        // Per pin and per source (ReceiveSignal), not Connection.LastReceivedSignal:
+        // that keeps one signal per pin, so with two reactors on a shared input
+        // only the reactor that sent last in the frame was ever seen.
+        return _signalRecord.IsFresh(input.Name, reactorItem, Timing.TotalTime, InputSignalFreshSeconds);
     }
 
     private static bool OutputReachesReactorInput(Connection start, Item reactorItem, string inputName)

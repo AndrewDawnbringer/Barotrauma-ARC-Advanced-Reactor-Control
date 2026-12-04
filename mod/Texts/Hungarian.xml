@@ -76,10 +76,10 @@
   <arc.cmd.batteryprio.on>Az akkumulátor-elsőbbség be van kapcsolva.</arc.cmd.batteryprio.on>
   <arc.cmd.batteryprio.off>Az akkumulátor-elsőbbség ki van kapcsolva. A reaktor viszi a terhelést.</arc.cmd.batteryprio.off>
   <arc.cmd.batterycharge>Akkumulátortöltés: {v}.</arc.cmd.batterycharge>
-  <arc.cmd.chat.on>A csevegőüzenetek be vannak kapcsolva.</arc.cmd.chat.on>
-  <arc.cmd.chat.off>A csevegőüzenetek ki vannak kapcsolva.</arc.cmd.chat.off>
-  <arc.cmd.radio.on>A rádióparancsok be vannak kapcsolva.</arc.cmd.radio.on>
-  <arc.cmd.radio.off>A rádióparancsok ki vannak kapcsolva. A terminál továbbra is fogadja a begépelt parancsokat.</arc.cmd.radio.off>
+  <arc.cmd.chat.on>Az ARC csevegőüzenetei és rádiós riasztásai be vannak kapcsolva.</arc.cmd.chat.on>
+  <arc.cmd.chat.off>Az ARC csevegőüzenetei és rádiós riasztásai ki vannak kapcsolva.</arc.cmd.chat.off>
+  <arc.cmd.radio.on>A rádióparancsok és a rádiós riasztások be vannak kapcsolva.</arc.cmd.radio.on>
+  <arc.cmd.radio.off>A rádióparancsok és a rádiós riasztások ki vannak kapcsolva. A terminál továbbra is fogadja a begépelt parancsokat.</arc.cmd.radio.off>
   <arc.cmd.alarm.on>A riasztóhang be van kapcsolva.</arc.cmd.alarm.on>
   <arc.cmd.alarm.off>A riasztóhang ki van kapcsolva.</arc.cmd.alarm.off>
   <arc.cmd.alarm.test>Riasztás teszt.</arc.cmd.alarm.test>
@@ -110,8 +110,8 @@
   <arc.help.battery>Akkumulátorkezelés: arc battery on|off, prio on|off, charge on|off|auto, reserve 0-100. Alap: on, prio on, charge auto, reserve 10.</arc.help.battery>
   <arc.help.pin>Csak a kapitány: arc pin set 1234 vagy arc pin clear. A PIN négy számjegy, amikor a terminál kéri.</arc.help.pin>
   <arc.help.lockdown>Csak a kapitány: a terminálparancsok zárolása vagy feloldása. A vezérlés tovább fut.</arc.help.lockdown>
-  <arc.help.chat>A csevegőüzenetek főkapcsolója.</arc.help.chat>
-  <arc.help.radio>Rádióparancsok fogadása vagy elutasítása. Alapértelmezés: be.</arc.help.radio>
+  <arc.help.chat>Az ARC csevegőüzeneteinek és rádiós riasztásainak főkapcsolója.</arc.help.chat>
+  <arc.help.radio>Rádióparancsok fogadása vagy elutasítása; kikapcsolva a rádiós riasztások is elnémulnak. Alapértelmezés: be.</arc.help.radio>
   <arc.help.alarm>Riasztóhang be, ki, vagy teszt.</arc.help.alarm>
   <arc.help.light>Riasztófény be vagy ki.</arc.help.light>
   <arc.help.log>Az utolsó n esemény. Alap: 10, legfeljebb 50.</arc.help.log>
@@ -186,11 +186,11 @@
   <arc.help.lockdown.usage>{p}lockdown [on|off]</arc.help.lockdown.usage>
   <arc.help.lockdown.example>{p}lockdown off</arc.help.lockdown.example>
   <arc.help.lockdown.values>on, off, vagy érték nélkül a jelenlegi beállítás. Alapértelmezés: off.</arc.help.lockdown.values>
-  <arc.help.chat.desc>A csevegőüzenetek főkapcsolója. A terminál kijelzőjét nem érinti.</arc.help.chat.desc>
+  <arc.help.chat.desc>Az ARC csevegőüzeneteinek főkapcsolója, a saját rádiós riasztásait is beleértve: védelmi leállás, túlmelegedés, fogyóban lévő fűtőrúd, a reaktor romló állapota, túlterhelés és áramkimaradás. Minden eseményről egyszer szól, mindenkinek, akinek működő rádiója van a terminál hatótávolságán belül; újra csak akkor, ha a helyzet közben rendeződött. A radio beállításnak is bekapcsolva kell lennie. A terminál kijelzőjét nem érinti.</arc.help.chat.desc>
   <arc.help.chat.usage>{p}chat [on|off]</arc.help.chat.usage>
   <arc.help.chat.example>{p}chat off</arc.help.chat.example>
   <arc.help.chat.values>on, off, vagy érték nélkül a jelenlegi beállítás. Alapértelmezés: on.</arc.help.chat.values>
-  <arc.help.radio.desc>Rádióparancsok fogadása vagy elutasítása. Ki kapcsolva a terminál továbbra is fogadja a begépelt parancsokat.</arc.help.radio.desc>
+  <arc.help.radio.desc>Rádióparancsok fogadása vagy elutasítása. Kikapcsolva az ARC rádiós riasztásai is elnémulnak, a terminál viszont továbbra is fogadja a begépelt parancsokat.</arc.help.radio.desc>
   <arc.help.radio.usage>{p}radio [on|off]</arc.help.radio.usage>
   <arc.help.radio.example>{p}radio off</arc.help.radio.example>
   <arc.help.radio.values>on, off, vagy érték nélkül a jelenlegi beállítás. Alapértelmezés: on.</arc.help.radio.values>
@@ -228,13 +228,13 @@
   <arc.lbl.prio>Elsőbbség</arc.lbl.prio>
   <arc.lbl.charge>Töltés</arc.lbl.charge>
   <arc.lbl.reserve>Tartalék</arc.lbl.reserve>
-  <arc.lbl.samegrid>ugyanazon a hálózaton</arc.lbl.samegrid>
-  <arc.lbl.othergrid>külön hálózaton</arc.lbl.othergrid>
   <arc.lbl.unit.c>C</arc.lbl.unit.c>
   <arc.lbl.rod>Rúd {r}</arc.lbl.rod>
   <arc.lbl.termpower>Terminál árama</arc.lbl.termpower>
   <arc.lbl.termcond>Terminál kondíciója</arc.lbl.termcond>
   <arc.lbl.fuelrods>Fűtőrudak</arc.lbl.fuelrods>
+  <arc.lbl.reactorrods>{n}. reaktor fűtőrudai</arc.lbl.reactorrods>
+  <arc.lbl.othergridbatteries>Külön hálózaton lévő akkumulátorok</arc.lbl.othergridbatteries>
   <arc.lbl.description>Leírás</arc.lbl.description>
   <arc.lbl.usage>Használat</arc.lbl.usage>
   <arc.lbl.example>Példa</arc.lbl.example>
@@ -278,8 +278,8 @@
   <arc.help.battery.brief>Akkumulátorkezelés és elsőbbség.</arc.help.battery.brief>
   <arc.help.pin.brief>Kapitány: 4 jegyű PIN beállítása vagy törlése.</arc.help.pin.brief>
   <arc.help.lockdown.brief>Kapitány: a terminálparancsok zárolása.</arc.help.lockdown.brief>
-  <arc.help.chat.brief>ARC chatüzenetek be vagy ki.</arc.help.chat.brief>
-  <arc.help.radio.brief>Rádióparancsok elfogadása vagy tiltása.</arc.help.radio.brief>
+  <arc.help.chat.brief>ARC csevegőüzenetek és rádiós riasztások be vagy ki.</arc.help.chat.brief>
+  <arc.help.radio.brief>Rádióparancsok és riasztások engedése vagy tiltása.</arc.help.radio.brief>
   <arc.help.alarm.brief>Riasztóhang be, ki, vagy teszt.</arc.help.alarm.brief>
   <arc.help.light.brief>Riasztófény be vagy ki.</arc.help.light.brief>
   <arc.help.log.brief>Az utolsó események (alapból 10).</arc.help.log.brief>

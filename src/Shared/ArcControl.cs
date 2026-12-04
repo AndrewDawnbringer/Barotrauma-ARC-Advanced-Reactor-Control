@@ -212,7 +212,7 @@ public partial class ArcTerminal
             string seconds = OutageSecondsText();
             string msg = T("arc.warn.powerloss", ("s", seconds));
             LogEvent(T("arc.log.powerloss", ("s", seconds)));
-            WriteLine(msg);
+            Alert(msg);
             DebugLog(msg);
             _warnedPowerLoss = true;
         }
@@ -230,7 +230,7 @@ public partial class ArcTerminal
             string seconds = OutageSecondsText();
             string msg = T("arc.warn.powerloss.shutdown", ("s", seconds), ("t", temp));
             LogEvent(T("arc.log.powerloss.shutdown", ("s", seconds), ("t", temp)));
-            WriteLine(msg);
+            Alert(msg);
             DebugLog(msg);
             ColdShutdown(wired, announceBroken: false);
             _outageShutdownDone = true;
@@ -279,6 +279,25 @@ public partial class ArcTerminal
     private static bool IsLiveTerminal(ArcTerminal? terminal)
     {
         return terminal?.Item != null && !terminal.Item.Removed && Item.ItemList.Contains(terminal.Item);
+    }
+
+    /// <summary>Drops this terminal's reactor entries and every dead owner (7.1).</summary>
+    private void ForgetOwnership()
+    {
+        var drop = new List<ushort>();
+        foreach (var pair in ReactorOwners)
+        {
+            if (ReferenceEquals(pair.Value, this) || !IsLiveTerminal(pair.Value))
+            {
+                drop.Add(pair.Key);
+            }
+        }
+
+        foreach (ushort id in drop)
+        {
+            ReactorOwners.Remove(id);
+            _warnedTwoTerminals.Remove(id);
+        }
     }
 
     private static bool IsSameTerminal(ArcTerminal? a, ArcTerminal? b)
@@ -332,7 +351,7 @@ public partial class ArcTerminal
                 ShutdownReactor(reactor);
                 tripped = true;
                 string temp = t.ToString("0", CultureInfo.InvariantCulture);
-                WriteLine(T("arc.mp.trip",
+                Alert(T("arc.mp.trip",
                     ("n", DisplayIndex(reactor).ToString(CultureInfo.InvariantCulture)),
                     ("t", temp)));
                 LogEvent(T("arc.log.scram", ("t", temp)));
@@ -345,7 +364,7 @@ public partial class ArcTerminal
                 ShutdownReactor(reactor);
                 tripped = true;
                 string temp = t.ToString("0", CultureInfo.InvariantCulture);
-                WriteLine(T("arc.hp.trip",
+                Alert(T("arc.hp.trip",
                     ("n", DisplayIndex(reactor).ToString(CultureInfo.InvariantCulture)),
                     ("t", temp)));
                 LogEvent(T("arc.log.scram", ("t", temp)));
@@ -455,13 +474,14 @@ public partial class ArcTerminal
                 fission *= scale;
                 if (_reduceWarnShown.Add(reactor.Item.ID))
                 {
-                    WriteLine(T("arc.hp.warn",
+                    Alert(T("arc.hp.warn",
                         ("n", DisplayIndex(reactor).ToString(CultureInfo.InvariantCulture)),
                         ("t", reactor.Temperature.ToString("0", CultureInfo.InvariantCulture))));
                 }
             }
-            else
+            else if (reactor.Temperature < HeatProtectReduceCelsius - 2f)
             {
+                // Re-arm 2 C below the warning, so a reactor at 55 C does not repeat it.
                 _reduceWarnShown.Remove(reactor.Item.ID);
             }
 

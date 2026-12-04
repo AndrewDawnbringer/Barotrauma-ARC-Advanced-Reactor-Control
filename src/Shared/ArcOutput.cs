@@ -147,10 +147,11 @@ internal static class ArcOutput
         List<string> lines = BuildStatusWith(m, wired, lay, tr, ReactorView.Groups)!;
         if (lines.Count > ArcStatusFormat.TargetMaxLines && wired.Count >= 2)
         {
-            // Too long as one group per reactor: one line per reactor in fixed
-            // columns (full-word headers) if they fit the width, otherwise one
-            // "Reactor n : Temperature 50 C, Fission 33 %, ..." row each.
-            foreach (ReactorView view in new[] { ReactorView.Columns, ReactorView.Rows })
+            // Too long with one group per reactor (one datum per line): one
+            // line per reactor in fixed columns, or one line per quantity with
+            // a column per reactor (the matrix, narrower), whichever is
+            // shorter and fits the width.
+            foreach (ReactorView view in new[] { ReactorView.Columns, ReactorView.Matrix })
             {
                 List<string>? shorter = BuildStatusWith(m, wired, lay, tr, view);
                 if (shorter != null && shorter.Count < lines.Count)
@@ -167,7 +168,7 @@ internal static class ArcOutput
     {
         Groups,
         Columns,
-        Rows
+        Matrix
     }
 
     private static List<string>? BuildStatusWith(StatusModel m, List<ReactorInfo> wired, Layout lay, Translate tr, ReactorView view)
@@ -201,47 +202,30 @@ internal static class ArcOutput
             wired.Count > 0 ? ArcStatusFormat.Tone.Ok : ArcStatusFormat.Tone.Error));
         lines.AddRange(ArcStatusFormat.Group(tr("arc.lbl.control"), control, lay));
 
-        List<string>? reactorColumns = view == ReactorView.Columns ? BuildReactorColumns(wired, m.ConditionWarnPercent, lay, tr) : null;
-        if (view == ReactorView.Columns && reactorColumns == null)
+        if (view == ReactorView.Matrix)
         {
-            return null;
-        }
-
-        if (view == ReactorView.Rows)
-        {
-            var reactorRows = new List<Row>();
-            var rodRows = new List<Row>();
-            foreach (ReactorInfo r in wired)
+            List<string>? matrix = BuildReactorMatrix(wired, m.ConditionWarnPercent, lay, tr);
+            if (matrix == null)
             {
-                reactorRows.Add(new Row(
-                    ReactorName(tr, r.Number),
-                    new Cell(tr("arc.lbl.temperature") + " " + N0(r.Temperature) + " " + tr("arc.lbl.unit.c"), TemperatureTone(r.Temperature)),
-                    new Cell(tr("arc.lbl.fission") + " " + Pct(r.Fission)),
-                    new Cell(tr("arc.lbl.turbine") + " " + Pct(r.Turbine)),
-                    new Cell(tr("arc.lbl.fuel") + " " + N0(r.Fuel)),
-                    new Cell(tr("arc.lbl.condition") + " " + Pct(r.Condition), ConditionTone(r.Condition, m.ConditionWarnPercent))));
-                Cell[]? rods = RodCells(r, tr);
-                if (rods != null)
-                {
-                    rodRows.Add(new Row(ReactorName(tr, r.Number), rods));
-                }
+                return null;
             }
 
             lines.Add("");
-            lines.AddRange(ArcStatusFormat.Group(tr("arc.lbl.reactors"), reactorRows, lay));
-            if (rodRows.Count > 0)
-            {
-                lines.Add("");
-                lines.AddRange(ArcStatusFormat.Group(tr("arc.lbl.fuelrods"), rodRows, lay));
-            }
+            lines.AddRange(matrix);
         }
-        else if (reactorColumns != null)
+        else if (view == ReactorView.Columns)
         {
+            List<string>? reactorColumns = BuildReactorColumns(wired, m.ConditionWarnPercent, lay, tr);
+            if (reactorColumns == null)
+            {
+                return null;
+            }
+
             lines.Add("");
             lines.AddRange(ArcStatusFormat.Section(tr("arc.lbl.reactors"), lay));
             lines.AddRange(reactorColumns);
             List<string>? rodColumns = BuildRodColumns(wired, lay, tr);
-            if (rodColumns != null)
+            if (rodColumns != null && rodColumns.Count > 0)
             {
                 lines.Add("");
                 lines.AddRange(ArcStatusFormat.Section(tr("arc.lbl.fuelrods"), lay));
@@ -260,12 +244,7 @@ internal static class ArcOutput
                     Row.Of(tr("arc.lbl.fuel"), N0(r.Fuel)),
                     Row.Of(tr("arc.lbl.condition"), Pct(r.Condition), ConditionTone(r.Condition, m.ConditionWarnPercent)),
                 };
-                Cell[]? rods = RodCells(r, tr);
-                if (rods != null)
-                {
-                    rows.Add(new Row(tr("arc.lbl.fuelrods"), rods));
-                }
-
+                rows.AddRange(RodRows(r, tr));
                 lines.Add("");
                 lines.AddRange(ArcStatusFormat.Group(ReactorName(tr, r.Number), rows, lay));
             }
@@ -285,7 +264,7 @@ internal static class ArcOutput
             }
 
             lines.Add("");
-            lines.AddRange(ArcStatusFormat.Group(ReactorName(tr, r.Number), new List<Row> { new Row(tr("arc.lbl.wiring"), missing) }, lay));
+            lines.AddRange(ArcStatusFormat.Group(ReactorName(tr, r.Number), new List<Row> { Row.List(tr("arc.lbl.wiring"), missing) }, lay));
         }
 
         if (wired.Count == 0)
@@ -302,17 +281,123 @@ internal static class ArcOutput
             Row.Of(tr("arc.lbl.charge"), charge),
             Row.Of(tr("arc.lbl.reserve"), Pct(m.BatteryReserve)),
         };
+        var otherGrid = new List<Row>();
         foreach (BatteryInfo battery in m.Batteries)
         {
-            batteries.Add(new Row(
+            var row = Row.Of(
                 battery.Name,
-                new Cell(Pct(battery.Percent), battery.Percent <= m.BatteryReserve ? ArcStatusFormat.Tone.Warn : ArcStatusFormat.Tone.Ok),
-                new Cell(tr(battery.OnGrid ? "arc.lbl.samegrid" : "arc.lbl.othergrid"), battery.OnGrid ? ArcStatusFormat.Tone.Normal : ArcStatusFormat.Tone.Warn)));
+                Pct(battery.Percent),
+                battery.Percent <= m.BatteryReserve ? ArcStatusFormat.Tone.Warn : ArcStatusFormat.Tone.Ok);
+            (battery.OnGrid ? batteries : otherGrid).Add(row);
         }
 
         lines.Add("");
         lines.AddRange(ArcStatusFormat.Group(tr("arc.lbl.batteries"), batteries, lay));
+        if (otherGrid.Count > 0)
+        {
+            lines.Add("");
+            lines.AddRange(ArcStatusFormat.Group(tr("arc.lbl.othergridbatteries"), otherGrid, lay));
+        }
+
         return lines;
+    }
+
+    /// <summary>
+    /// One line per quantity, one column per reactor ("Temperature  50 C  52 C"),
+    /// rods included. On the radio (no fixed columns) each quantity is a row of
+    /// the reactors' values in reactor order. Null if it does not fit.
+    /// </summary>
+    private static List<string>? BuildReactorMatrix(List<ReactorInfo> wired, float condWarn, Layout lay, Translate tr)
+    {
+        var quantities = new List<(string Label, Func<ReactorInfo, Cell> Value)>
+        {
+            (tr("arc.lbl.temperature"), r => new Cell(N0(r.Temperature) + " " + tr("arc.lbl.unit.c"), TemperatureTone(r.Temperature))),
+            (tr("arc.lbl.fission"), r => new Cell(Pct(r.Fission))),
+            (tr("arc.lbl.turbine"), r => new Cell(Pct(r.Turbine))),
+            (tr("arc.lbl.fuel"), r => new Cell(N0(r.Fuel))),
+            (tr("arc.lbl.condition"), r => new Cell(Pct(r.Condition), ConditionTone(r.Condition, condWarn))),
+        };
+        bool anyRods = wired.Exists(r => r.Rods != null);
+        if (anyRods)
+        {
+            for (int slot = 0; slot < 4; slot++)
+            {
+                int s = slot;
+                quantities.Add((
+                    tr("arc.lbl.rod", ("r", (slot + 1).ToString(CultureInfo.InvariantCulture))),
+                    r => RodCells(r, tr) is Cell[] cells ? cells[s] : new Cell("-")));
+            }
+        }
+
+        if (lay.Compact)
+        {
+            var header = new Cell[wired.Count];
+            for (int i = 0; i < wired.Count; i++)
+            {
+                header[i] = new Cell(wired[i].Number.ToString(CultureInfo.InvariantCulture));
+            }
+
+            var rows = new List<Row> { new Row(tr("arc.lbl.reactor"), header) };
+            foreach (var (label, value) in quantities)
+            {
+                rows.Add(new Row(label, wired.ConvertAll(r => value(r)).ToArray()));
+            }
+
+            return ArcStatusFormat.Group(tr("arc.lbl.reactors"), rows, lay);
+        }
+
+        // As many reactors per table as fit the width; the rest in the next table.
+        var lines = ArcStatusFormat.Section(tr("arc.lbl.reactors"), lay);
+        int start = 0;
+        while (start < wired.Count)
+        {
+            List<string>? best = null;
+            int bestCount = 0;
+            for (int count = wired.Count - start; count >= 1 && best == null; count--)
+            {
+                best = MatrixTable(wired.GetRange(start, count), quantities, lay, tr);
+                bestCount = count;
+            }
+
+            if (best == null)
+            {
+                return null;
+            }
+
+            if (start > 0)
+            {
+                lines.Add("");
+            }
+
+            lines.AddRange(best);
+            start += bestCount;
+        }
+
+        return lines;
+    }
+
+    private static List<string>? MatrixTable(List<ReactorInfo> reactors, List<(string Label, Func<ReactorInfo, Cell> Value)> quantities, Layout lay, Translate tr)
+    {
+        var headers = new List<string> { tr("arc.lbl.reactor") };
+        foreach (ReactorInfo r in reactors)
+        {
+            headers.Add(r.Number.ToString(CultureInfo.InvariantCulture));
+        }
+
+        var table = new List<Cell[]>();
+        foreach (var (label, value) in quantities)
+        {
+            var row = new Cell[reactors.Count + 1];
+            row[0] = new Cell(label);
+            for (int i = 0; i < reactors.Count; i++)
+            {
+                row[i + 1] = value(reactors[i]);
+            }
+
+            table.Add(row);
+        }
+
+        return ArcStatusFormat.Columns(headers, table, lay);
     }
 
     private static List<string>? BuildReactorColumns(List<ReactorInfo> wired, float condWarn, Layout lay, Translate tr)
@@ -346,7 +431,7 @@ internal static class ArcOutput
         var rows = new List<Cell[]>();
         foreach (ReactorInfo r in wired)
         {
-            Cell[]? rods = RodCells(r, tr, withNames: false);
+            Cell[]? rods = RodCells(r, tr);
             if (rods == null)
             {
                 continue;
@@ -372,8 +457,8 @@ internal static class ArcOutput
         return ArcStatusFormat.Columns(headers, rows, lay);
     }
 
-    /// <summary>The four fuel rod slots ("Rod 1: 80 %"), or null without a fuel container.</summary>
-    private static Cell[]? RodCells(ReactorInfo r, Translate tr, bool withNames = true)
+    /// <summary>The four fuel rod slots ("80 %", "empty"), or null without a fuel container.</summary>
+    private static Cell[]? RodCells(ReactorInfo r, Translate tr)
     {
         if (r.Rods == null)
         {
@@ -384,45 +469,65 @@ internal static class ArcOutput
         for (int slot = 0; slot < 4; slot++)
         {
             RodInfo? rod = slot < r.Rods.Length ? r.Rods[slot] : null;
-            string text;
-            ArcStatusFormat.Tone tone;
             if (rod == null)
             {
-                text = tr("arc.fuel.rod.empty");
-                tone = ArcStatusFormat.Tone.Warn;
+                cells[slot] = new Cell(tr("arc.fuel.rod.empty"), ArcStatusFormat.Tone.Warn);
             }
             else if (rod.State == RodState.Empty)
             {
-                text = tr("arc.fuel.rod.empty");
-                tone = ArcStatusFormat.Tone.Error;
+                cells[slot] = new Cell(tr("arc.fuel.rod.empty"), ArcStatusFormat.Tone.Error);
             }
             else
             {
-                text = Pct(rod.Percent);
-                tone = rod.State == RodState.Low ? ArcStatusFormat.Tone.Warn : ArcStatusFormat.Tone.Ok;
+                cells[slot] = new Cell(Pct(rod.Percent), rod.State == RodState.Low ? ArcStatusFormat.Tone.Warn : ArcStatusFormat.Tone.Ok);
             }
-
-            string name = tr("arc.lbl.rod", ("r", (slot + 1).ToString(CultureInfo.InvariantCulture)));
-            cells[slot] = new Cell(withNames ? name + ": " + text : text, tone);
         }
 
         return cells;
     }
 
-    /// <summary>The fuel rods of every wired reactor (printed after "on").</summary>
-    internal static List<string> BuildRods(IReadOnlyList<ReactorInfo> wired, Layout lay, Translate tr)
+    /// <summary>One "Rod n : value" row per slot (one datum per line).</summary>
+    private static List<Row> RodRows(ReactorInfo r, Translate tr)
     {
         var rows = new List<Row>();
-        foreach (ReactorInfo r in wired)
+        Cell[]? cells = RodCells(r, tr);
+        if (cells == null)
         {
-            Cell[]? rods = RodCells(r, tr);
-            if (rods != null)
-            {
-                rows.Add(new Row(ReactorName(tr, r.Number), rods));
-            }
+            return rows;
         }
 
-        return rows.Count == 0 ? new List<string>() : ArcStatusFormat.Group(tr("arc.lbl.fuelrods"), rows, lay);
+        for (int slot = 0; slot < cells.Length; slot++)
+        {
+            rows.Add(new Row(tr("arc.lbl.rod", ("r", (slot + 1).ToString(CultureInfo.InvariantCulture))), cells[slot]));
+        }
+
+        return rows;
+    }
+
+    /// <summary>The fuel rods of every wired reactor (printed after "on"), one rod per line.</summary>
+    internal static List<string> BuildRods(IReadOnlyList<ReactorInfo> wired, Layout lay, Translate tr)
+    {
+        var lines = new List<string>();
+        foreach (ReactorInfo r in wired)
+        {
+            List<Row> rows = RodRows(r, tr);
+            if (rows.Count == 0)
+            {
+                continue;
+            }
+
+            if (lines.Count > 0)
+            {
+                lines.Add("");
+            }
+
+            string title = wired.Count == 1
+                ? tr("arc.lbl.fuelrods")
+                : tr("arc.lbl.reactorrods", ("n", r.Number.ToString(CultureInfo.InvariantCulture)));
+            lines.AddRange(ArcStatusFormat.Group(title, rows, lay));
+        }
+
+        return lines;
     }
 
     // ----- help -----
@@ -441,13 +546,14 @@ internal static class ArcOutput
             var rows = new List<Row>();
             foreach (var topic in Topics)
             {
-                var commands = new List<string>();
-                foreach (string command in topic.Commands)
+                var commands = new Cell[topic.Commands.Length];
+                for (int i = 0; i < topic.Commands.Length; i++)
                 {
-                    commands.Add(prefix + command);
+                    commands[i] = new Cell(prefix + topic.Commands[i]);
                 }
 
-                rows.Add(Row.Of(tr("arc.help.topic." + topic.Id), string.Join(", ", commands)));
+                // One command per line under its topic.
+                rows.Add(Row.List(tr("arc.help.topic." + topic.Id), commands));
             }
 
             var lines = ArcStatusFormat.Title(tr("arc.help.title"), lay);

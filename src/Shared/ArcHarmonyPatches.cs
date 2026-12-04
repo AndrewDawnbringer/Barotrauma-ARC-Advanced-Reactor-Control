@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
 using Barotrauma;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
@@ -244,7 +245,7 @@ internal static class ArcPatchServerRadio
         Client senderClient,
         Character senderCharacter)
     {
-        if (type != ChatMessageType.Radio)
+        if (type != ChatMessageType.Radio || ArcTerminal.SendingAlert)
         {
             return true;
         }
@@ -257,9 +258,10 @@ internal static class ArcPatchServerRadio
 
         if (!string.IsNullOrEmpty(reply) && senderClient != null && GameMain.Server != null)
         {
-            foreach (string line in reply.Split('\n'))
+            // One compact message (split only above the 200-character chat limit).
+            foreach (string part in ArcStatusFormat.PackMessages(reply.Split('\n'), ArcStatusFormat.MaxLineLength))
             {
-                GameMain.Server.SendDirectChatMessage(line, senderClient, ChatMessageType.Default);
+                GameMain.Server.SendDirectChatMessage(part, senderClient, ChatMessageType.Default);
             }
         }
 
@@ -281,7 +283,10 @@ internal static class ArcPatchReactorUpdateUI
 {
     private static readonly FieldInfo? BoostUpField = AccessTools.Field(typeof(Reactor), "temperatureBoostUpButton");
     private static readonly FieldInfo? BoostDownField = AccessTools.Field(typeof(Reactor), "temperatureBoostDownButton");
-    private static readonly Dictionary<ushort, GUICustomComponent> Overlays = new();
+    // Keyed by the Reactor object, not its item ID: an editor test and the
+    // return to the editor load new items with the same IDs, and an ID-keyed
+    // overlay stayed on the old, no longer drawn reactor window (0.0.13 bug).
+    private static readonly ConditionalWeakTable<Reactor, GUICustomComponent> Overlays = new();
     private static readonly FieldInfo? AutoTempLightField = AccessTools.Field(typeof(Reactor), "autoTempLight");
     private static readonly FieldInfo? InventoryWindowField = AccessTools.Field(typeof(Reactor), "inventoryWindow");
     private static readonly Color OverlayColor = new Color(88, 90, 96, 105);
@@ -312,7 +317,6 @@ internal static class ArcPatchReactorUpdateUI
         if (locked)
         {
             TryShowAutoLever(reactor);
-            LogLockVisuals(reactor);
         }
 
         SetAutoTempLamp(reactor, locked);
@@ -325,19 +329,6 @@ internal static class ArcPatchReactorUpdateUI
         {
             component.Enabled = enabled;
         }
-    }
-
-    private static bool _loggedVisuals;
-
-    private static void LogLockVisuals(Reactor reactor)
-    {
-        if (_loggedVisuals)
-        {
-            return;
-        }
-
-        _loggedVisuals = true;
-        ArcTerminal.DebugLog("Console lock overlay applied (auto mode).");
     }
 
     private static void SetAutoTempLamp(Reactor reactor, bool locked)
@@ -384,9 +375,19 @@ internal static class ArcPatchReactorUpdateUI
             return;
         }
 
-        ushort id = reactor.Item.ID;
-        if (!Overlays.TryGetValue(id, out GUICustomComponent? overlay) || overlay.RectTransform.Parent == null)
+        GUICustomComponent? overlay = Overlays.TryGetValue(reactor, out GUICustomComponent? cached) ? cached : null;
+        if (overlay == null
+            || overlay.RectTransform.Parent != frame.RectTransform
+            || !ReferenceEquals(overlay.UserData, reactor))
         {
+            string reason = overlay == null ? "new reactor" : "the reactor window was rebuilt";
+            if (overlay != null)
+            {
+                // Detach the stale overlay so it does not keep the old window alive.
+                overlay.RectTransform.Parent = null;
+                Overlays.Remove(reactor);
+            }
+
             overlay = new GUICustomComponent(
                 new RectTransform(Vector2.One, frame.RectTransform, Anchor.TopLeft, Pivot.TopLeft),
                 onDraw: DrawLockOverlay,
@@ -395,16 +396,24 @@ internal static class ArcPatchReactorUpdateUI
                 CanBeFocused = false,
                 IgnoreLayoutGroups = true,
                 HoverCursor = CursorState.Default,
-                UserData = reactor
+                UserData = reactor,
+                Visible = false
             };
-            Overlays[id] = overlay;
+            Overlays.Add(reactor, overlay);
+            ArcTerminal.DebugLog("Console lock overlay built for reactor " + reactor.Item.ID + " (" + reason + ").");
         }
 
         // Vanilla help layer: Reactor.IsInfographicVisible / private field
         // `infographic`. Tooltips and the "Close info" button sit outside the
         // GuiFrame; unioning those children would enlarge and cover the help UI.
         bool helpOpen = IsReactorHelpOpen(reactor);
-        overlay.Visible = locked && !helpOpen;
+        bool show = locked && !helpOpen;
+        if (show && !overlay.Visible && locked)
+        {
+            ArcTerminal.DebugLog("Console lock overlay shown on reactor " + reactor.Item.ID + " (auto mode).");
+        }
+
+        overlay.Visible = show;
         if (!locked || helpOpen)
         {
             overlay.CanBeFocused = false;
@@ -420,6 +429,17 @@ internal static class ArcPatchReactorUpdateUI
             || OverlayHoles(reactor, frame).Exists(hole => hole.Contains(mouse));
         overlay.CanBeFocused = !overPassThrough;
         overlay.RectTransform.SetAsLastChild();
+    }
+
+    /// <summary>Detaches and forgets every cached overlay (the sub was unloaded).</summary>
+    internal static void ClearOverlays()
+    {
+        foreach (KeyValuePair<Reactor, GUICustomComponent> pair in Overlays)
+        {
+            pair.Value.RectTransform.Parent = null;
+        }
+
+        Overlays.Clear();
     }
 
     internal static bool IsReactorHelpOpen(Reactor reactor)
@@ -1120,7 +1140,7 @@ internal static class ArcPatchSinglePlayerRadio
 {
     private static bool Prefix(string senderName, string text, ChatMessageType messageType, Entity sender, CrewManager __instance)
     {
-        if (messageType != ChatMessageType.Radio)
+        if (messageType != ChatMessageType.Radio || ArcTerminal.SendingAlert)
         {
             return true;
         }
@@ -1133,11 +1153,12 @@ internal static class ArcPatchSinglePlayerRadio
 
         if (!string.IsNullOrEmpty(reply))
         {
-            foreach (string line in reply.Split('\n'))
+            // One compact message (split only above the 200-character chat limit).
+            foreach (string part in ArcStatusFormat.PackMessages(reply.Split('\n'), ArcStatusFormat.MaxLineLength))
             {
                 __instance.AddSinglePlayerChatMessage(
                     ArcTerminal.T("entityname.arc_terminal"),
-                    line,
+                    part,
                     ChatMessageType.Default,
                     character);
             }

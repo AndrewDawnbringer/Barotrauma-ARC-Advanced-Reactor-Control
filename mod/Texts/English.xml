@@ -76,10 +76,10 @@
   <arc.cmd.batteryprio.on>Battery priority is on.</arc.cmd.batteryprio.on>
   <arc.cmd.batteryprio.off>Battery priority is off. The reactor carries the load.</arc.cmd.batteryprio.off>
   <arc.cmd.batterycharge>Battery charging: {v}.</arc.cmd.batterycharge>
-  <arc.cmd.chat.on>Chat messages are on.</arc.cmd.chat.on>
-  <arc.cmd.chat.off>Chat messages are off.</arc.cmd.chat.off>
-  <arc.cmd.radio.on>Radio commands are on.</arc.cmd.radio.on>
-  <arc.cmd.radio.off>Radio commands are off. The terminal still accepts typed commands.</arc.cmd.radio.off>
+  <arc.cmd.chat.on>ARC chat messages and radio alerts are on.</arc.cmd.chat.on>
+  <arc.cmd.chat.off>ARC chat messages and radio alerts are off.</arc.cmd.chat.off>
+  <arc.cmd.radio.on>Radio commands and radio alerts are on.</arc.cmd.radio.on>
+  <arc.cmd.radio.off>Radio commands and radio alerts are off. The terminal still accepts typed commands.</arc.cmd.radio.off>
   <arc.cmd.alarm.on>Alarm sound is on.</arc.cmd.alarm.on>
   <arc.cmd.alarm.off>Alarm sound is off.</arc.cmd.alarm.off>
   <arc.cmd.alarm.test>Alarm test.</arc.cmd.alarm.test>
@@ -110,8 +110,8 @@
   <arc.help.battery>Battery management: arc battery on|off, prio on|off, charge on|off|auto, reserve 0-100. Defaults: on, prio on, charge auto, reserve 10.</arc.help.battery>
   <arc.help.pin>Captain only: arc pin set 1234 or arc pin clear. Enter the PIN as four digits when prompted.</arc.help.pin>
   <arc.help.lockdown>Captain only: lock or unlock the terminal commands. Control keeps running.</arc.help.lockdown>
-  <arc.help.chat>Master switch for ARC chat messages.</arc.help.chat>
-  <arc.help.radio>Accept or refuse radio commands. Default on.</arc.help.radio>
+  <arc.help.chat>Master switch for ARC chat messages and radio alerts.</arc.help.chat>
+  <arc.help.radio>Accept or refuse radio commands; off also stops radio alerts. Default on.</arc.help.radio>
   <arc.help.alarm>Alarm sound on, off, or test.</arc.help.alarm>
   <arc.help.light>Alarm light on or off.</arc.help.light>
   <arc.help.log>The last n events. Default 10, at most 50.</arc.help.log>
@@ -187,11 +187,11 @@
   <arc.help.lockdown.usage>{p}lockdown [on|off]</arc.help.lockdown.usage>
   <arc.help.lockdown.example>{p}lockdown off</arc.help.lockdown.example>
   <arc.help.lockdown.values>on, off, or no value to print the current setting. Default: off.</arc.help.lockdown.values>
-  <arc.help.chat.desc>Master switch for ARC chat messages. The terminal display is not affected.</arc.help.chat.desc>
+  <arc.help.chat.desc>Master switch for ARC chat messages, including ARC's own radio alerts: protection trip, overheating, a fuel rod running low, reactor condition, overload and power loss. Each event is sent once to everyone with a working radio within range of the terminal, and again only after it has cleared. radio must be on as well. The terminal display is not affected.</arc.help.chat.desc>
   <arc.help.chat.usage>{p}chat [on|off]</arc.help.chat.usage>
   <arc.help.chat.example>{p}chat off</arc.help.chat.example>
   <arc.help.chat.values>on, off, or no value to print the current setting. Default: on.</arc.help.chat.values>
-  <arc.help.radio.desc>Accept or refuse radio commands. The terminal still accepts typed commands when this is off.</arc.help.radio.desc>
+  <arc.help.radio.desc>Accept or refuse radio commands. Off also stops ARC's radio alerts. The terminal still accepts typed commands when this is off.</arc.help.radio.desc>
   <arc.help.radio.usage>{p}radio [on|off]</arc.help.radio.usage>
   <arc.help.radio.example>{p}radio off</arc.help.radio.example>
   <arc.help.radio.values>on, off, or no value to print the current setting. Default: on.</arc.help.radio.values>
@@ -229,13 +229,13 @@
   <arc.lbl.prio>Priority</arc.lbl.prio>
   <arc.lbl.charge>Charge</arc.lbl.charge>
   <arc.lbl.reserve>Reserve</arc.lbl.reserve>
-  <arc.lbl.samegrid>same grid</arc.lbl.samegrid>
-  <arc.lbl.othergrid>separate grid</arc.lbl.othergrid>
   <arc.lbl.unit.c>C</arc.lbl.unit.c>
   <arc.lbl.rod>Rod {r}</arc.lbl.rod>
   <arc.lbl.termpower>Terminal power</arc.lbl.termpower>
   <arc.lbl.termcond>Terminal condition</arc.lbl.termcond>
   <arc.lbl.fuelrods>Fuel rods</arc.lbl.fuelrods>
+  <arc.lbl.reactorrods>Reactor {n} fuel rods</arc.lbl.reactorrods>
+  <arc.lbl.othergridbatteries>Batteries on a separate grid</arc.lbl.othergridbatteries>
   <arc.lbl.description>Description</arc.lbl.description>
   <arc.lbl.usage>Usage</arc.lbl.usage>
   <arc.lbl.example>Example</arc.lbl.example>
@@ -279,8 +279,8 @@
   <arc.help.battery.brief>Battery management and priority.</arc.help.battery.brief>
   <arc.help.pin.brief>Captain: set or clear the 4-digit PIN.</arc.help.pin.brief>
   <arc.help.lockdown.brief>Captain: lock the terminal commands.</arc.help.lockdown.brief>
-  <arc.help.chat.brief>ARC chat messages on or off.</arc.help.chat.brief>
-  <arc.help.radio.brief>Accept or refuse radio commands.</arc.help.radio.brief>
+  <arc.help.chat.brief>ARC chat messages and radio alerts on or off.</arc.help.chat.brief>
+  <arc.help.radio.brief>Accept or refuse radio commands and alerts.</arc.help.radio.brief>
   <arc.help.alarm.brief>Alarm sound on, off, or test.</arc.help.alarm.brief>
   <arc.help.light.brief>Alarm light on or off.</arc.help.light.brief>
   <arc.help.log.brief>Show the last events (default 10).</arc.help.log.brief>

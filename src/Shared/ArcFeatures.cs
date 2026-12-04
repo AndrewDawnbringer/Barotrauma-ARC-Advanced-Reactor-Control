@@ -46,7 +46,7 @@ public partial class ArcTerminal
     private readonly HashSet<ushort> _pinUnlocked = new();
     private readonly List<(string Time, string Text)> _log = new();
     private readonly Dictionary<ushort, bool> _batteryHeld = new();
-    private readonly HashSet<ushort> _fuelWarnedSlots = new();
+    private readonly HashSet<(ushort Reactor, int Slot)> _fuelWarnedSlots = new();
     private float _overloadTimer;
     private bool _overloadWarned;
 #if CLIENT
@@ -118,7 +118,7 @@ public partial class ArcTerminal
 
     internal static ArcTerminal? FindConsoleOwner(Reactor reactor)
     {
-        if (ReactorOwners.TryGetValue(reactor.Item.ID, out ArcTerminal? owner))
+        if (ReactorOwners.TryGetValue(reactor.Item.ID, out ArcTerminal? owner) && IsLiveTerminal(owner))
         {
             return owner;
         }
@@ -147,7 +147,14 @@ public partial class ArcTerminal
     {
         if (ReactorOwners.TryGetValue(reactor.Item.ID, out ArcTerminal? owner))
         {
-            return owner.ShouldLockConsole(reactor);
+            if (IsLiveTerminal(owner))
+            {
+                return owner.ShouldLockConsole(reactor);
+            }
+
+            // A dead owner (an item from an earlier editor test or round):
+            // drop it and fall back to the scan below.
+            ReactorOwners.Remove(reactor.Item.ID);
         }
 
         foreach (Item item in Item.ItemList)
@@ -199,7 +206,7 @@ public partial class ArcTerminal
         {
             owner._protectionLock = true;
             owner.LogEvent(T("arc.log.emergency", ("n", owner.DisplayIndex(reactor).ToString(CultureInfo.InvariantCulture))));
-            owner.WriteLine(T("arc.cmd.emergency"));
+            owner.Alert(T("arc.cmd.emergency"));
         }
     }
 
@@ -869,7 +876,12 @@ public partial class ArcTerminal
                 continue;
             }
 
-            if (reactor.Item.ConditionPercentage < _condWarnPercent)
+            if (reactor.Item.ConditionPercentage >= _condWarnPercent + 2f)
+            {
+                // Re-arm after a repair (2 points of hysteresis).
+                _onceKeys.Remove("cond" + reactor.Item.ID);
+            }
+            else if (reactor.Item.ConditionPercentage < _condWarnPercent)
             {
                 WriteOnce("cond" + reactor.Item.ID, T("arc.warn.reactorcond",
                     ("n", n.ToString(CultureInfo.InvariantCulture)),
@@ -885,9 +897,10 @@ public partial class ArcTerminal
             for (int slot = 0; slot < 4; slot++)
             {
                 Item? rod = container.Inventory.GetItemAt(slot);
-                ushort key = (ushort)(reactor.Item.ID * 10 + slot);
+                var key = (reactor.Item.ID, slot);
                 if (rod == null)
                 {
+                    // An empty slot is a layout, not an event: terminal only, no radio alert.
                     if (_fuelWarnedSlots.Add(key))
                     {
                         WriteLine(T("arc.fuel.empty",
@@ -903,7 +916,7 @@ public partial class ArcTerminal
                 {
                     if (_fuelWarnedSlots.Add(key))
                     {
-                        WriteLine(percent <= 0f
+                        Alert(percent <= 0f
                             ? T("arc.fuel.empty", ("n", n.ToString(CultureInfo.InvariantCulture)), ("r", (slot + 1).ToString(CultureInfo.InvariantCulture)))
                             : T("arc.fuel.rod",
                                 ("n", n.ToString(CultureInfo.InvariantCulture)),
@@ -919,13 +932,91 @@ public partial class ArcTerminal
         }
     }
 
+    /// <summary>
+    /// True while ARC sends one of its own radio alerts, so ARC's radio
+    /// command handlers let it through untouched.
+    /// </summary>
+    internal static bool SendingAlert { get; private set; }
+
+    /// <summary>
+    /// An important event (SPEC 14.2): written to the terminal, and sent once
+    /// on the radio when both "chat" (the alert switch) and "radio" are on.
+    /// Every call site raises it once per event and re-arms when it clears.
+    /// </summary>
+    private void Alert(string text)
+    {
+        WriteLine(text);
+        if (_chatOn && _radioOn && _outputCapture == null)
+        {
+            SendRadioAlert(text);
+        }
+    }
+
+    /// <summary>
+    /// Sends the alert as a radio message from the ARC terminal to everyone
+    /// whose character carries a working radio within its range of the
+    /// terminal. Vanilla radio chat needs a sending character with a radio,
+    /// so each listener gets it as a direct message of the radio type.
+    /// </summary>
+    private void SendRadioAlert(string text)
+    {
+        string message = ArcStatusFormat.FitRaw(AutoTone(text.Replace("\n", " ", StringComparison.Ordinal)));
+        string sender = T("entityname.arc_terminal");
+        SendingAlert = true;
+        try
+        {
+#if SERVER
+            if (GameMain.Server != null)
+            {
+                foreach (Client client in GameMain.Server.ConnectedClients)
+                {
+                    if (CanHearAlert(client.Character))
+                    {
+                        GameMain.Server.SendDirectChatMessage(
+                            ChatMessage.Create(sender, message, ChatMessageType.Radio, null),
+                            client);
+                    }
+                }
+            }
+#else
+            if (GameMain.Client == null && GameMain.GameSession?.CrewManager != null && CanHearAlert(Character.Controlled))
+            {
+                GameMain.GameSession.CrewManager.AddSinglePlayerChatMessage(sender, message, ChatMessageType.Radio, null);
+            }
+#endif
+        }
+        catch (Exception ex)
+        {
+            DebugLog("Radio alert failed: " + ex.GetType().Name + ": " + ex.Message);
+        }
+        finally
+        {
+            SendingAlert = false;
+        }
+    }
+
+    private bool CanHearAlert(Character? character)
+    {
+        if (character == null || character.IsDead || character.Removed)
+        {
+            return false;
+        }
+
+        if (!ChatMessage.CanUseRadio(character, out WifiComponent? radio) || radio == null)
+        {
+            return false;
+        }
+
+        return Vector2.Distance(radio.Item.WorldPosition, Item.WorldPosition) <= radio.Range;
+    }
+
     private readonly HashSet<string> _onceKeys = new();
 
     private void WriteOnce(string key, string text)
     {
         if (_onceKeys.Add(key))
         {
-            WriteLine(text);
+            Alert(text);
         }
     }
 
@@ -967,7 +1058,7 @@ public partial class ArcTerminal
             if (_overloadTimer >= OverloadSeconds && !_overloadWarned)
             {
                 _overloadWarned = true;
-                WriteLine(T("arc.warn.overload"));
+                Alert(T("arc.warn.overload"));
                 LogEvent(T("arc.warn.overload"));
             }
         }

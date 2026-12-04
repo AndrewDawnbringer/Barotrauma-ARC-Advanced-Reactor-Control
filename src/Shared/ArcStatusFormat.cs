@@ -24,24 +24,38 @@ internal readonly struct Cell
 }
 
 /// <summary>
-/// One "label : value" line of a group. The value can be several coloured
-/// pieces (for example the four fuel rods); they are joined with a comma.
+/// One "label : value" line of a group. A stacked row (Row.List) has several
+/// values, for example the missing wires: each value gets a line of its own
+/// under the first one, so there is one datum per line.
 /// </summary>
 internal readonly struct Row
 {
     internal Row(string label, params Cell[] value)
+        : this(label, false, value)
+    {
+    }
+
+    private Row(string label, bool stacked, Cell[] value)
     {
         Label = label ?? "";
         Value = value ?? Array.Empty<Cell>();
+        Stacked = stacked;
     }
 
     internal string Label { get; }
 
     internal Cell[] Value { get; }
 
+    internal bool Stacked { get; }
+
     internal static Row Of(string label, string value, ArcStatusFormat.Tone tone = ArcStatusFormat.Tone.Normal)
     {
         return new Row(label, new Cell(value, tone));
+    }
+
+    internal static Row List(string label, params Cell[] values)
+    {
+        return new Row(label, true, values);
     }
 }
 
@@ -438,6 +452,12 @@ internal static class ArcStatusFormat
 
         foreach (Row row in rows)
         {
+            if (row.Stacked && row.Value.Length > 1)
+            {
+                AddStackedRow(lines, row, compact, width, labelWidth, valueWidth, lay.Color);
+                continue;
+            }
+
             List<Word> value = ValueWords(row, compact ? width - 2 : valueWidth);
             if (compact)
             {
@@ -462,6 +482,60 @@ internal static class ArcStatusFormat
         }
 
         return lines;
+    }
+
+    /// <summary>One value per line: the first next to the label, the others below it.</summary>
+    private static void AddStackedRow(List<string> lines, Row row, bool compact, int width, int labelWidth, int valueWidth, bool color)
+    {
+        if (compact)
+        {
+            var head = new List<Word>();
+            AddWords(head, row.Label, null);
+            head.Add(new Word(":", null));
+            head.AddRange(CellWords(row.Value[0], width - 2));
+            lines.AddRange(WrapWords(head, width, color, 2));
+            for (int i = 1; i < row.Value.Length; i++)
+            {
+                foreach (string piece in WrapWords(CellWords(row.Value[i], width - 2), width - 2, color, 0))
+                {
+                    lines.Add("  " + piece);
+                }
+            }
+
+            return;
+        }
+
+        List<string> labelLines = WrapParagraph(row.Label, labelWidth);
+        var valueLines = new List<string>();
+        foreach (Cell cell in row.Value)
+        {
+            valueLines.AddRange(WrapWords(CellWords(cell, valueWidth), valueWidth, color, 0));
+        }
+
+        int count = Math.Max(labelLines.Count, valueLines.Count);
+        for (int i = 0; i < count; i++)
+        {
+            string label = (i < labelLines.Count ? labelLines[i] : "").PadRight(labelWidth);
+            string sep = i == 0 ? " : " : "   ";
+            string val = i < valueLines.Count ? valueLines[i] : "";
+            lines.Add((label + sep + val).TrimEnd());
+        }
+    }
+
+    private static List<Word> CellWords(Cell cell, int width)
+    {
+        var words = new List<Word>();
+        string text = cell.Text.Trim();
+        if (text.Length > 0 && text.Length <= Math.Min(KeepWholeLength, width - 1) && text.IndexOf('\n') < 0)
+        {
+            words.Add(new Word(text, HexOf(cell.Tone)));
+        }
+        else
+        {
+            AddWords(words, text, HexOf(cell.Tone));
+        }
+
+        return words;
     }
 
     /// <summary>A short piece ("Fission 33 %", "Rod 2: empty") is never split over two lines.</summary>
@@ -558,6 +632,72 @@ internal static class ArcStatusFormat
         }
 
         return lines;
+    }
+
+    // ----- radio messages -----
+
+    /// <summary>
+    /// Packs reply lines into as few chat messages as possible: lines joined
+    /// with a line break, each message at most <paramref name="maxLength"/>
+    /// characters including the colour tags. Blank lines are dropped (radio
+    /// replies are compact). If the plain text needs fewer messages than the
+    /// coloured one, the plain text is sent: fewer messages to scroll beats
+    /// colour. A line is never split here; WriteLine keeps each within 200.
+    /// </summary>
+    internal static List<string> PackMessages(IEnumerable<string> lines, int maxLength)
+    {
+        var kept = new List<string>();
+        foreach (string raw in lines)
+        {
+            string line = (raw ?? "").TrimEnd();
+            if (StripTags(line).Trim().Length > 0)
+            {
+                kept.Add(line);
+            }
+        }
+
+        List<string> colored = Pack(kept, maxLength, plain: false);
+        List<string> plain = Pack(kept, maxLength, plain: true);
+        return plain.Count < colored.Count ? plain : colored;
+    }
+
+    private static List<string> Pack(List<string> lines, int maxLength, bool plain)
+    {
+        var messages = new List<string>();
+        var current = new StringBuilder();
+        foreach (string raw in lines)
+        {
+            string line = plain ? StripTags(raw) : raw;
+            if (line.Length > maxLength)
+            {
+                line = StripTags(line);
+            }
+
+            if (line.Length > maxLength)
+            {
+                line = line.Substring(0, maxLength);
+            }
+
+            if (current.Length > 0 && current.Length + 1 + line.Length > maxLength)
+            {
+                messages.Add(current.ToString());
+                current.Clear();
+            }
+
+            if (current.Length > 0)
+            {
+                current.Append('\n');
+            }
+
+            current.Append(line);
+        }
+
+        if (current.Length > 0)
+        {
+            messages.Add(current.ToString());
+        }
+
+        return messages;
     }
 
     // ----- line budget -----

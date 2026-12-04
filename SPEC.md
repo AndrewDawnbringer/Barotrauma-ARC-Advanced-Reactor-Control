@@ -1,7 +1,7 @@
 # ARC - Advanced Reactor Control: specification
 
 1) Status: **0.7 draft**, 2026-11-30. Not yet implemented.
-2) Target version: Barotrauma `1.15.34.1`; ARC build `0.0.14` (source: FakeFishGames/Barotrauma `master`, `f3a7e78` = `1.15.33.2`, the newest published reference assemblies, which CI still compiles against; the hook points are identical in `1.15.34.1`, checked with an offline Harmony run against the installed game DLLs).
+2) Target version: Barotrauma `1.15.34.1`; ARC build `0.0.15` (source: FakeFishGames/Barotrauma `master`, `f3a7e78` = `1.15.33.2`, the newest published reference assemblies, which CI still compiles against; the hook points are identical in `1.15.34.1`, checked with an offline Harmony run against the installed game DLLs).
 3) Technical basis: the game's official C# plugin API (since 1.15.30), plus Harmony (HarmonyX).
 4) Changes since 0.1: **the LuaCs approach was dropped.** Version 0.1 was built on the LuaCsForBarotrauma mod. Version 0.2 uses the game's official C# plugin API instead, so the LuaCs-specific pieces (Lua hooks, the sandbox, `Networking.*`, `config.lua`) were removed. LuaCs is not a dependency.
 5) Changes since 0.2: the open questions from section 20 were settled, and the decisions are recorded in the relevant sections. A few later tasks and tests remain (section 20).
@@ -286,6 +286,7 @@ The table shows the terminal form. On the radio, put `arc` in front of each comm
 | `limit <kW>` / `limit off` | Upper cap on the combined output of the reactors (7.6). Replaces the old `arc output`. | off |
 | `hp on\|off` | Heat protection on/off (9.2). | on |
 | `autorestart on\|off` | Automatic restart after a protection shutdown, once the reactor has cooled (9.4). | on |
+| `fuel` | Only the fuel rods of the wired reactors, one per line (`Reactor n rod r : x %`), in the same format and colours as the rod lines of `status` (0.0.15). On the radio the same lines in the compact form. Without a wired reactor: the `status` no-reactor error; without rods: a warning. | |
 | `restart` | Clears the protection lock, an emergency shutdown, or a cold shutdown after power loss, and restarts, but only below 45 °C (9.4). | |
 | `fuelwarn <1-50>` | Fuel-warning threshold, per rod, in percent (section 10). | 5% |
 | `cond <0-100>` / `cond off` | Reactor-condition warning threshold, in percent (9.6). | 30% |
@@ -297,8 +298,7 @@ The table shows the terminal form. On the radio, put `arc` in front of each comm
 | `battery reserve <0-100>` | Reserve: below this percentage ARC holds the batteries back and the reactor carries the full load (11.3). | 10% |
 | `pin set <4 digits>` / `pin clear` | Set or clear the PIN, captain's card only (5.3). Entering the PIN is not a command: the terminal prompts for it. | no PIN |
 | `lockdown on\|off` | Lockdown on/off, captain only (5.4). | off |
-| `chat on\|off` | Master switch for ARC chat messages (14.2). | on |
-| `radio on\|off` | Accept radio commands (6.3). | on |
+| `radio on\|off` | The only switch for ARC text on the radio: accepting radio commands (6.3) and sending ARC's own radio alerts (14.2). `chat` was removed in 0.0.15. | on |
 | `alarm on\|off\|test` | Alarm sound on/off, or a test. | on |
 | `light on\|off` | Alarm light on/off. | on |
 | `log [n]` | The last n events (protection, docking, alarm, lockdown) with timestamps. | n = 10 |
@@ -309,7 +309,8 @@ Changes from the 0.1 list:
 
 1) Dropped: `arc scram` (the `off` command releases the lock instead, 8.3), `arc mode auto|manual` (`arc auto` and `arc manual` instead), `arc reactor on|off`, `arc target`, `arc mp` (meltdown protection cannot be turned off, except with the master switch), `arc ack`, `arc list`, `arc select`, `arc reset`.
 2) Renamed: `arc flv` became `arc fuelwarn`, `arc output` became `arc limit <kW>`.
-3) New: `arc autorestart`, `arc cond`, `arc overload`, `arc battery ...`, `arc pin ...`, `arc lockdown`, `arc chat`, `arc radio`, `arc light`.
+3) New: `arc autorestart`, `arc cond`, `arc overload`, `arc battery ...`, `arc pin ...`, `arc lockdown`, `arc radio`, `arc light`; `arc fuel` (0.0.15).
+4) Removed in 0.0.15: `arc chat` (its job is now `arc radio`, 14.2).
 
 ### 6.3 Radio control (Endy's decision)
 
@@ -324,6 +325,15 @@ Commands may also be issued over radio chat if the player has a headset (a picke
 7) The plugin **swallows** the radio command (and the PIN in particular): it is not broadcast as a radio transmission to others. The reply is a direct message to the sender (`SendDirectChatMessage`, or the local chat in single player), packed into as few chat messages as possible (6.1). The PIN is therefore not overheard.
 8) Ordinary (non-radio) chat does not control ARC. Voice chat (VOIP) does not either. The terminal UI keeps working as usual, including when `arc radio` is off.
 9) Limits: if the radio is jammed (`JamTimer`), `CanUseRadio` is false and the command does not go through. There is no channel matching on the terminal, because it has no wifi component. [test]: edge of range, another submarine, jamming, no card, PIN over the radio.
+
+### 6.4 Localized command words (0.0.15)
+
+1) Every command word, value word (`on`, `off`, `auto`, `test`), `battery` option (`prio`, `charge`, `reserve`) and `pin` option (`set`, `clear`) has a text key `arc.kw.<id>` (`arc.kw.val.<id>`, `arc.kw.battery.<id>`, `arc.kw.pin.<id>`). The value is a comma-separated list of alternatives. English.xml holds the English words, so English always works; Hungarian.xml holds the Hungarian words, for example `súgó`, `állapot`, `rudak, fűtőrúd`, `akku`, `töltés`, `sziréna`, `próba, teszt`, `pin új 1234`.
+2) Matching ignores case and accents in any mix (`sugo`, `súgo` and `SÚGÓ` are all `help`): both sides are decomposed (NFD), the combining marks are dropped, and the result is lower-cased.
+3) Each word is mapped to its English id before the command switch, so the rest of the code sees only English. The first argument is translated in its own scope (a `help` topic or command, a `battery` option, a `pin` option); the other arguments as values. PIN digits and numbers stay as typed.
+4) Which table applies: the English words always; the Hungarian words when the game language is Hungarian, and on a dedicated server when the sending client's language is Hungarian. The words are read from ARC's own `Texts\Hungarian.xml`, not from the language currently loaded.
+5) `help` is localized: the overview, topics and details show the first word of each key in the current language, and the Hungarian help ends with one note that the English words also work.
+6) Collisions: the build runs `tools/check_command_words.py` before compiling. It fails the build (`error ARC0001`) if one word means two different things in the same scope in any language, or if a `arc.kw.*` key is missing. At runtime ARC also writes any collision it finds to F3.
 
 ## 7. Control
 
@@ -421,6 +431,8 @@ If ARC is still on and in automatic mode when power is lost or the terminal is b
 2) To stop the reactor by hand, type `off` on the terminal (or `arc off` on the radio): it releases the lock and stops ARC. In manual mode there is no lock, so the vanilla console works as usual.
 3) The server-side `Reactor.ServerEventRead` patch is unchanged: a power-off event that still reaches the server (for example from a modified client) is treated as an emergency shutdown. ARC stays on, does not restart the reactor on its own, and `arc restart` works under the same rules as the protection lock (9.4).
 4) The reactor's `shutdown` input (a wired signal) also shuts it down; ARC does not block that.
+5) **Keyboard (0.0.15):** vanilla lets WASD and the arrow keys nudge the fission and turbine sliders whenever the console is open and automatic temperature control is off, even with the overlay drawn. While the console is locked, ARC's `Reactor.UpdateHUDComponentSpecific` prefix sets the private `autoTemp` flag for the duration of that call only (the one branch that reads it there is the keyboard nudge), and the postfix restores it (a finalizer also restores it if the original throws). The setpoints therefore no longer move behind the overlay, and nothing is sent to the server.
+6) **Overlay text (0.0.15):** under the mode line (for example `AUTO - target 50 C`) a third line shows the reactor's ARC number, the same number as in `status` (`arc.console.overlay.reactor`: "Reactor 2", Hungarian "2. reaktor"). The line is left out while the number is not known yet.
 
 **Overlay lifetime (0.0.14):** the cover overlay is cached per `Reactor` object (`ConditionalWeakTable`), not per item ID, and is rebuilt whenever its parent is not the reactor's current window or it belongs to another reactor; the old one is detached. An editor test and the return to the editor load new items with the same IDs, and in 0.0.13 the ID-keyed overlay stayed on the old, no longer drawn window, so the console was locked but nothing covered it. The cache and dead entries of the reactor owner table are cleared when the terminal is removed (round end, sub unload); the lock check skips a dead owner and scans again. F3 logs every overlay build and every time the overlay is shown.
 
@@ -624,8 +636,8 @@ The 3 control outputs toward the reactor (`shutdown`, `set_fissionrate`, `set_tu
 1) Light: the red status lamp on the right side of the terminal (14.2.1). The `arc light` switch controls the light signal.
 2) Sound: an alarm sound on the terminal (`arc alarm`).
 3) Output signals: section 13.
-4) `arc chat on|off` (on by default): the master switch for ARC chat messages. When off, ARC writes nothing to chat. The list of missing wires never goes to chat (14.1).
-   1) **Radio alerts (0.0.14):** while `chat` and `radio` are both on, ARC sends important events on the radio by itself, as a radio-type message from "ARC terminal": a protection trip and the heat-protection warning (9.2-9.4), the emergency shutdown, a fuel rod running low or depleted (10; an empty slot without a rod is written on the terminal only), the reactor condition warning (9.6), overload (9.7), and terminal power loss and the shutdown after it (4.3). The text is the same as the terminal line (EN/HU keys), coloured, at most 200 characters.
+4) `arc radio on|off` (on by default) is the only switch for ARC text on the radio (0.0.15; `arc chat` was removed): when off, ARC neither accepts radio commands nor sends radio alerts. The list of missing wires never goes to chat (14.1). Migration: a terminal saved with `chat off` loads with `radio off`, so a terminal that was silenced stays silent; the old `chat` attribute is read but no longer written.
+   1) **Radio alerts (0.0.14):** while `radio` is on, ARC sends important events on the radio by itself, as a radio-type message from "ARC terminal": a protection trip and the heat-protection warning (9.2-9.4), the emergency shutdown, a fuel rod running low or depleted (10; an empty slot without a rod is written on the terminal only), the reactor condition warning (9.6), overload (9.7), and terminal power loss and the shutdown after it (4.3). The text is the same as the terminal line (EN/HU keys), coloured, at most 200 characters.
    2) Vanilla radio chat needs a sending character with a radio, and the terminal has none, so each listener whose own character carries a working radio (`ChatMessage.CanUseRadio`) within that radio's range of the terminal gets the alert as a direct message (`SendDirectChatMessage` on the server; the local chat in single player).
    3) Once per event: each alert is latched and is sent again only after the condition has cleared (the heat-protection warning re-arms 2 °C below its threshold, the condition warning 2 points above its threshold, a fuel rod when it is replaced or refilled).
    4) ARC's own radio command handlers (6.3) let these alerts through untouched (`ArcTerminal.SendingAlert`), so an alert is never read as a command.
@@ -673,9 +685,11 @@ In the official item the plugin sets each lamp's `LightComponent.IsOn`. The lamp
 | `arc.cond.reduced` | [WARNING] ARC terminal at {x}%. Safe idle only, limited output. |
 | `arc.cond.broken` | [ALERT] ARC terminal broken. Reactors in cold shutdown. Repair with a screwdriver. |
 
+8) **Language restore (0.0.15):** when a package with an unapproved DLL is enabled, the game defers every other package until the code warning is answered and meanwhile falls back to English in memory (`TextManager.VerifyLanguageAvailable`); after Continue the language can stay English although `config_player.xml` says Hungarian. ARC waits until all packages have loaded (the loading screen is closed, then 30 more frames). Only if the current language is English, the language saved in `config_player.xml` is not English, and that language is in `TextManager.AvailableLanguages`, it calls `GameSettings.SetCurrentConfig` with the saved language without saving the config. Every decision is logged to F3. In any other case it does nothing.
+
 ## 15. Saving
 
-1) Settings saved per terminal: master switch, mode, `hp`, `autorestart`, `fuelwarn`, `cond`, `overload`, `limit`, `dock` settings, battery settings, `chat`, `radio`, `alarm`, `light`, PIN, lockdown, and the pre-docking state.
+1) Settings saved per terminal: master switch, mode, `hp`, `autorestart`, `fuelwarn`, `cond`, `overload`, `limit`, `dock` settings, battery settings, `radio` (a saved `chat off` from 0.0.14 or earlier becomes `radio off`, 14.2), `alarm`, `light`, PIN, lockdown, and the pre-docking state.
 2) Approach: saved properties on the `ArcTerminal` component (`IsPropertySaveable.Yes`), so they persist with the submarine file and the campaign save.
 3) Not saved: the protection lock, timers, the PIN-attempt counter, per-player PIN unlocks for the round, and the log.
 4) The vanilla Terminal saves its history lines as attributes (`msg0`, `msg1`, ...). With the history cap patch an ARC terminal can save up to 150 lines; the patched `Terminal.Load` restores them all. Without the patch (or without ARC) a vanilla load reads only the first 60 saved lines.
@@ -725,9 +739,15 @@ In the official item the plugin sets each lamp's `LightComponent.IsOn`. The lamp
 | 23 | Two reactors on shared inputs (0.0.14) | Two reactors wired to the same 7 inputs and with their control outputs wired: `status` shows both as wired (no missing wires), both are controlled, and the load is split. A memory or adder between reactor 2 and an input makes reactor 2 show that wire as missing. [test]; the offline run checks both update orders (the old method misses one reactor in each order, the new record sees both), a logic item in between, staleness, and pruning. |
 | 24 | Lock overlay after an editor test (0.0.14) | In the sub editor: Test, back to the editor, Test again, several times. In automatic mode the reactor console is covered every time, and F3 shows `Console lock overlay built for reactor ...` after each rebuild. [test] |
 | 25 | One radio reply (0.0.14) | `arc status` on the radio arrives as one message (or the fewest messages the 200-character limit allows), with no blank lines. [test]; the offline run checks the packing (2-reactor status: 3 messages, the lower bound). |
-| 26 | Radio alerts (0.0.14) | With `chat` and `radio` on and a headset in range: overheating, a low fuel rod, overload, and a protection trip each arrive once on the radio from "ARC terminal", and again only after the condition has cleared. With `chat off` or `radio off`, nothing is sent. A player without a headset or out of range gets nothing. An alert is not taken as a command. [test] |
+| 26 | Radio alerts (0.0.14) | With `radio` on and a headset in range: overheating, a low fuel rod, overload, and a protection trip each arrive once on the radio from "ARC terminal", and again only after the condition has cleared. With `radio off`, nothing is sent. A player without a headset or out of range gets nothing. An alert is not taken as a command. [test] |
 | 21 | Output format (0.0.13) | `status`, `help`, `help control`, `help battery`, `log`, and `on` show aligned `label : value` groups with full words and the 0.0.11 colours; no line wraps on the terminal, at the normal size and with a narrow terminal (F3 `Terminal line width` shows the width used). `arc status` on the radio shows the compact coloured form. `table` and `tabletest` are unknown commands. [test]; the offline measurement run checks every line against the width and the 200-character limit (4 scenarios, widths 20 to 195, and the radio), and that every locale key exists. |
 | 22 | Maximum output display at full turbine (0.0.13) | In automatic mode at turbine 100 % the reactor's maximum output stays at one value (5000 for a 5000 kW reactor) instead of 4999 / 5000 every frame, and the temperature still holds about 50 °C under load steps. [test]; float32 simulation in 7.3.1 (7). |
+| 27 | `chat` removed (0.0.15) | `chat` is an unknown command. `arc radio off` stops both radio commands and radio alerts; `arc radio on` brings both back. A 0.0.14 save with `chat off` loads with `radio off`. [test] |
+| 28 | Hungarian commands (0.0.15) | With the game in Hungarian: `súgó`, `sugo` and `SÚGÓ` show the help, with Hungarian words and the English note; `arc akku töltés ki`, `arc pin új 1234`, `sziréna próba`, `rudak` work, and the English `arc battery charge off` still works. In English the Hungarian words are unknown commands. [test]; the offline run checks 42 word cases, and the build fails on an injected collision. |
+| 29 | `fuel` (0.0.15) | `fuel` (`rudak`) lists only the rods, one per line, coloured like `status`; on the radio in the compact form; without a reactor or rods, a clear message. [test] |
+| 30 | Keyboard on a locked console (0.0.15) | With the console locked in automatic mode, holding WASD or the arrow keys does not move the fission or turbine slider. In manual mode the keys still work. [test] |
+| 31 | Overlay reactor line (0.0.15) | The lock overlay shows a third line `Reactor n` (`n. reaktor`) under `AUTO - target 50 C`, matching the number in `status`. [test] |
+| 32 | Language after the code warning (0.0.15) | With Hungarian saved and the code warning shown: after Continue, ARC and the game texts are Hungarian, F3 shows the restore line, and `config_player.xml` is unchanged. With English saved nothing happens. [test] |
 
 ## 19. Risks
 

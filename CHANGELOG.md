@@ -5,6 +5,15 @@ Entry format:
 Version: X.Y.Z
 – change
 
+Version: 0.0.15
+
+- Removed `arc chat`. `arc radio on|off` is now the only switch for ARC text on the radio: it turns radio commands and ARC's own radio alerts on or off together. A terminal saved with `chat off` loads with `radio off`.
+- Hungarian command words: with the game in Hungarian, every command, value and option also has Hungarian words (for example `súgó`, `állapot`, `rudak`, `akku töltés ki`, `pin új 1234`, `sziréna próba`). Matching ignores accents and case in any mix, the English words always work, and `help` shows the words of the current language with a note that English works too. The words live in the text files as comma-separated alternatives, and the build fails if one word would mean two things.
+- New `fuel` command (Hungarian `rudak` or `fűtőrúd`): lists only the fuel rods, one per line, in the same format and colours as `status`; compact on the radio.
+- Fixed: WASD and the arrow keys could move the fission and turbine sliders behind the lock overlay in automatic mode. They no longer do while the console is locked.
+- The lock overlay shows the reactor's ARC number as a third line (`Reactor 2`, Hungarian `2. reaktor`).
+- When the game falls back to English after the code warning although Hungarian (or another installed language) is saved, ARC switches back to the saved language once all packages have loaded, without saving the settings, and logs it to F3.
+
 Version: 0.0.14
 
 - Fixed: with two or more reactors wired to the same terminal inputs, only one of them was seen as wired and the others showed missing wires. The terminal now records the last signal per input and per source reactor, so every reactor on a shared input counts and the load is split across all of them. A logic item between a reactor and an input still breaks that link.

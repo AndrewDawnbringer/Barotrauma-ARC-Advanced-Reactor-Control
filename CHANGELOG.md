@@ -5,6 +5,15 @@ Entry format:
 Version: X.Y.Z
 – change
 
+Version: 0.0.14
+
+- Fixed: with two or more reactors wired to the same terminal inputs, only one of them was seen as wired and the others showed missing wires. The terminal now records the last signal per input and per source reactor, so every reactor on a shared input counts and the load is split across all of them. A logic item between a reactor and an input still breaks that link.
+- Fixed: after an editor test round-trip the console lock overlay could be missing even though the console was locked. The overlay is now kept per reactor and rebuilt whenever the reactor window is rebuilt; stale overlays and dead reactor owners are cleared at round end and sub unload. F3 logs every overlay build.
+- Output has one datum per line: each fuel rod, battery, missing wire, and help command on its own line. Batteries on a separate grid get their own group. Long multi-reactor status uses a reactor table, or a narrower one-row-per-quantity table, to stay within the line budget.
+- Radio replies arrive as one compact message, split only where the 200-character chat limit forces it.
+- ARC sends important events on the radio by itself: protection trip, overheating, emergency shutdown, a fuel rod running low or empty, reactor condition, overload, and power loss. Each alert is sent once and again only after the condition has cleared, to everyone with a working headset in range of the terminal, while `chat` and `radio` are both on. The `chat` and `radio` help texts describe this in English and Hungarian.
+- Fixed: the low fuel warning key could overflow for high item IDs; the heat-protection and condition warnings now re-arm with a small hysteresis.
+
 Version: 0.0.13
 
 - Command output is back to the pre-0.0.11 layout: groups of aligned `label : value` lines with full words and no abbreviations (`status`, `help`, `help <topic>`, `help <command>`, `log`, and the fuel rods after `on`). Labels are padded to one column per group, values wrap on words in their own column, and short pieces such as `Fission 33 %` are never split. The 0.0.11 colours stay (headers cyan, OK green, warnings yellow, errors red); `Terminal.TextColor` is still never written.

@@ -167,7 +167,7 @@
   <arc.help.cond.usage>{p}épség [0-100] | {p}épség ki</arc.help.cond.usage>
   <arc.help.cond.example>{p}épség 25</arc.help.cond.example>
   <arc.help.cond.values>0 és 100 közötti szám, ki, vagy érték nélkül a jelenlegi küszöb. Alapértelmezés: 30.</arc.help.cond.values>
-  <arc.help.overload.desc>Túlterhelés-figyelmeztetés, ha a terhelés tartósan nagyobb, mint amit a reaktorok és az akkumulátorok el tudnak látni.</arc.help.overload.desc>
+  <arc.help.overload.desc>Túlterhelés-figyelmeztetés, ha a terhelés 3 másodpercig nagyobb, mint amit a reaktorok és az akkumulátorok a határukon ténylegesen leadnak; egy sor, amikor kezdődik, és egy, amikor 5 másodperce megszűnt. A túlterhelés soha nem állítja le a reaktorokat.</arc.help.overload.desc>
   <arc.help.overload.usage>{p}túlterhelés [be|ki]</arc.help.overload.usage>
   <arc.help.overload.example>{p}túlterhelés ki</arc.help.overload.example>
   <arc.help.overload.values>be, ki, vagy érték nélkül a jelenlegi beállítás. Alapértelmezés: be.</arc.help.overload.values>
@@ -175,10 +175,10 @@
   <arc.help.battery.usage>{p}akku [be|ki] | {p}akku elsőbbség [be|ki] | {p}akku töltés [be|ki|automata] | {p}akku tartalék [0-100]</arc.help.battery.usage>
   <arc.help.battery.example>{p}akku elsőbbség be</arc.help.battery.example>
   <arc.help.battery.values>be vagy ki (kezelés), elsőbbség be vagy ki (alap: be), töltés be, ki vagy automata (alap: automata), tartalék 0-100 (alap: 10).</arc.help.battery.values>
-  <arc.help.pin.desc>Csak a kapitány: 4 számjegyű PIN beállítása vagy törlése. A PIN megadása nem parancs: csak a számjegyeket kell beírni, amikor a terminál kéri.</arc.help.pin.desc>
-  <arc.help.pin.usage>{p}pin új &lt;4 számjegy&gt; | {p}pin töröl</arc.help.pin.usage>
-  <arc.help.pin.example>{p}pin új 1234</arc.help.pin.example>
-  <arc.help.pin.values>új (vagy beállít) és pontosan négy számjegy, vagy töröl. Alapértelmezés: nincs PIN.</arc.help.pin.values>
+  <arc.help.pin.desc>A PIN megadása: "pin" és a 4 számjegy (rádión: "arc pin 1234"); a terminálon kéréskor elég csak a számjegyeket beírni. A terminálon és a rádión ugyanaz a számláló, várakozás és zárolás érvényes. Csak a kapitány: 4 számjegyű PIN beállítása vagy törlése.</arc.help.pin.desc>
+  <arc.help.pin.usage>{p}pin &lt;4 számjegy&gt; | {p}pin új &lt;4 számjegy&gt; | {p}pin töröl</arc.help.pin.usage>
+  <arc.help.pin.example>{p}pin 1234</arc.help.pin.example>
+  <arc.help.pin.values>Négy számjegy a PIN megadásához; új (vagy beállít) és pontosan négy számjegy, vagy töröl (kapitány). Alapértelmezés: nincs PIN.</arc.help.pin.values>
   <arc.help.lockdown.desc>Csak a kapitány: a terminálparancsok zárolása vagy feloldása. A vezérlés az utolsó beállításokkal tovább fut.</arc.help.lockdown.desc>
   <arc.help.lockdown.usage>{p}zárolás [be|ki]</arc.help.lockdown.usage>
   <arc.help.lockdown.example>{p}zárolás ki</arc.help.lockdown.example>
@@ -269,7 +269,7 @@
   <arc.help.cond.brief>Reaktorkondíció-figyelmeztetés, 0-100 %.</arc.help.cond.brief>
   <arc.help.overload.brief>Túlterhelés-figyelmeztetés be vagy ki.</arc.help.overload.brief>
   <arc.help.battery.brief>Akkumulátorkezelés és elsőbbség.</arc.help.battery.brief>
-  <arc.help.pin.brief>Kapitány: 4 jegyű PIN beállítása vagy törlése.</arc.help.pin.brief>
+  <arc.help.pin.brief>PIN megadása; kapitány: beállítás vagy törlés.</arc.help.pin.brief>
   <arc.help.lockdown.brief>Kapitány: a terminálparancsok zárolása.</arc.help.lockdown.brief>
   <arc.help.radio.brief>Rádióparancsok és riasztások be vagy ki.</arc.help.radio.brief>
   <arc.help.alarm.brief>Riasztóhang be, ki, vagy próba.</arc.help.alarm.brief>
@@ -315,6 +315,19 @@
   <arc.kw.battery.reserve>tartalék</arc.kw.battery.reserve>
   <arc.kw.pin.set>új, beállít</arc.kw.pin.set>
   <arc.kw.pin.clear>töröl</arc.kw.pin.clear>
+  <arc.kw.cls>törlés, képernyőtörlés, töröl</arc.kw.cls>
+  <arc.help.cls.desc>Törli a terminálon látható üzeneteket. Csak a terminálon működik, rádión nem csinál semmit.</arc.help.cls.desc>
+  <arc.help.cls.usage>{p}törlés</arc.help.cls.usage>
+  <arc.help.cls.example>{p}törlés</arc.help.cls.example>
+  <arc.help.cls.values>Nincs paraméter.</arc.help.cls.values>
+  <arc.help.cls.brief>A terminál képernyőjének törlése.</arc.help.cls.brief>
+  <arc.cmd.cls.radio>A törlés csak a terminálon működik.</arc.cmd.cls.radio>
+  <arc.pin.prompt.radio>PIN szükséges. Küldd el: "arc pin" és a 4 számjegy.</arc.pin.prompt.radio>
+  <arc.pin.notset>Nincs beállítva PIN.</arc.pin.notset>
+  <arc.fuel.empty.off>[FIGYELMEZTETÉS] {n}. reaktor: nincs fűtőanyag. Az ARC kikapcsolva tartja, amíg fűtőrudat nem tesznek bele.</arc.fuel.empty.off>
+  <arc.fuel.empty.back>{n}. reaktor: fűtőrúd behelyezve, az ARC újra vezérli.</arc.fuel.empty.back>
+  <arc.warn.overload.over>A túlterhelés megszűnt: a termelés ismét fedezi a fogyasztást.</arc.warn.overload.over>
+  <arc.power.restored>Az áram visszatért.</arc.power.restored>
 </infotexts>
 
 

@@ -18,7 +18,7 @@ internal sealed class ArcCommandWords
     internal static readonly string[] Commands =
     {
         "help", "status", "fuel", "log", "on", "off", "auto", "manual", "fission", "turbine", "limit", "battery",
-        "hp", "restart", "autorestart", "fuelwarn", "cond", "overload", "pin", "lockdown", "radio", "alarm", "light"
+        "hp", "restart", "autorestart", "fuelwarn", "cond", "overload", "pin", "lockdown", "radio", "alarm", "light", "cls"
     };
 
     internal static readonly string[] Values = { "on", "off", "auto", "test" };

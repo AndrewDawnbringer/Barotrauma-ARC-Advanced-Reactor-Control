@@ -64,6 +64,11 @@ public partial class ArcTerminal : Powered, IServerSerializable
     private ItemComponent? _terminal;
     private readonly ArcHistoryCursor _historyCursor = new();
     private int _historySeen;
+    // SPEC 6.2 cls: bumped on every clear; clients clear their own view when it changes.
+    private int _clsGeneration;
+#if CLIENT
+    private int _clsSeen = -1;
+#endif
     private int _cachedLineWidth;
     private bool _loggedLineWidth;
 
@@ -1259,9 +1264,44 @@ public partial class ArcTerminal : Powered, IServerSerializable
         }
     }
 
+    /// <summary>
+    /// SPEC 6.2 cls: clears the visible terminal messages, the same way the
+    /// vanilla clear_text input does. On a server the clients follow through
+    /// the ARC sync event.
+    /// </summary>
+    private void ClearScreen()
+    {
+        _terminal ??= FindTerminalComponent(Item);
+        if (_terminal == null)
+        {
+            return;
+        }
+
+        ClearTerminalLocal(_terminal);
+        _clsGeneration = (_clsGeneration + 1) & 0xFF;
+        DebugLog("Terminal cleared (cls).");
+    }
+
+    private void ClearTerminalLocal(ItemComponent terminal)
+    {
+        GetMessageHistory(terminal)?.Clear();
+#if CLIENT
+        object? historyBox = AccessTools.Field(terminal.GetType(), "historyBox")?.GetValue(terminal);
+        if (historyBox?.GetType().GetProperty("Content")?.GetValue(historyBox) is GUIComponent content)
+        {
+            content.ClearChildren();
+            terminal.GetType()
+                .GetMethod("CreateFillerBlock", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, System.Type.EmptyTypes, null)
+                ?.Invoke(terminal, null);
+        }
+#endif
+        RememberHistory();
+    }
+
     private int CurrentSyncHash()
     {
         int hash = 17;
+        hash = hash * 31 + _clsGeneration;
         hash = hash * 31 + (_masterOn ? 1 : 0);
         hash = hash * 31 + (_autoMode ? 1 : 0);
         hash = hash * 31 + (_autoRestart ? 1 : 0);
@@ -1321,6 +1361,8 @@ public partial class ArcTerminal : Powered, IServerSerializable
         {
             msg.WriteUInt16(id);
         }
+
+        msg.WriteByte((byte)_clsGeneration);
     }
 #endif
 
@@ -1337,6 +1379,18 @@ public partial class ArcTerminal : Powered, IServerSerializable
         {
             _syncedOwnedReactorIds.Add(msg.ReadUInt16());
         }
+
+        int cls = msg.ReadByte();
+        if (_clsSeen >= 0 && cls != _clsSeen)
+        {
+            _terminal ??= FindTerminalComponent(Item);
+            if (_terminal != null)
+            {
+                ClearTerminalLocal(_terminal);
+            }
+        }
+
+        _clsSeen = cls;
     }
 #endif
 

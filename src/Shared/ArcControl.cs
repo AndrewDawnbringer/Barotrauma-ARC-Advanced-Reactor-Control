@@ -54,9 +54,11 @@ public partial class ArcTerminal
     // True only after ARC has actually controlled a reactor in auto with power.
     // Starts false so a fresh `on` with the reactor already off is not a "power loss".
     private bool _wasPoweredWhileControlling;
-    private bool _warnedPowerLoss;
-    private float _outageElapsed;
-    private bool _outageShutdownDone;
+    // SPEC 4.3: real power loss vs overload, with hysteresis and minimum times.
+    private readonly ArcPowerMonitor _power = new();
+    private readonly List<ArcPowerMonitor.PowerEvent> _powerEvents = new();
+    // SPEC 7.4.4: reactors held off because they have no usable fuel rod.
+    private readonly HashSet<ushort> _noFuelHeld = new();
     private float? _outputLimitKw;
     private float _manualFission;
     private float _manualTurbine;
@@ -147,7 +149,7 @@ public partial class ArcTerminal
         if (_autoMode)
         {
             ApplyAutomatic(owned, deltaTime, degraded: condition < 50f);
-            if (HasPower)
+            if (SupplyPresent)
             {
                 _wasPoweredWhileControlling = true;
             }
@@ -180,61 +182,134 @@ public partial class ArcTerminal
 
     private void ResetOutageTracking()
     {
-        _outageElapsed = 0f;
-        _warnedPowerLoss = false;
-        _outageShutdownDone = false;
+        _power.ResetLoss();
     }
 
     private void ClearControlPowerState()
     {
         _wasPoweredWhileControlling = false;
         ResetOutageTracking();
+        _power.ResetOverload();
+        _noFuelHeld.Clear();
     }
+
+    /// <summary>
+    /// SPEC 4.3: the terminal's grid has a source that delivers power. Unlike
+    /// the vanilla HasPower (voltage at least 0.5) this stays true while an
+    /// overload pulls the voltage down.
+    /// </summary>
+    internal bool SupplyPresent => powerIn?.Grid is GridInfo grid && grid.Power >= ArcPowerMonitor.NoSupplyKw;
 
     private void UpdateOutage(List<Reactor> wired, float deltaTime)
     {
-        if (HasPower)
-        {
-            ResetOutageTracking();
-            return;
-        }
-
-        // Real outage only: ARC was actually controlling in auto with power,
+        // Real outage only: ARC was actually controlling in auto with supply,
         // and still owns a wired reactor. A fresh cold start must not warn
-        // or shut down.
-        if (!_wasPoweredWhileControlling || !_autoMode || !OwnsAny(wired))
-        {
-            return;
-        }
-
-        if (!_warnedPowerLoss)
+        // or shut down. An overload (supply present, voltage sagging) is
+        // never an outage (SPEC 4.3).
+        GridInfo? grid = powerIn?.Grid;
+        bool armed = _wasPoweredWhileControlling && _autoMode && OwnsAny(wired);
+        _powerEvents.Clear();
+        _power.UpdateLoss(deltaTime, armed, grid != null, grid?.Power ?? 0f, grid?.Voltage ?? 0f, _powerEvents);
+        foreach (ArcPowerMonitor.PowerEvent ev in _powerEvents)
         {
             string seconds = OutageSecondsText();
-            string msg = T("arc.warn.powerloss", ("s", seconds));
-            LogEvent(T("arc.log.powerloss", ("s", seconds)));
-            Alert(msg);
-            DebugLog(msg);
-            _warnedPowerLoss = true;
+            switch (ev)
+            {
+                case ArcPowerMonitor.PowerEvent.LossStarted:
+                {
+                    string msg = T("arc.warn.powerloss", ("s", seconds));
+                    LogEvent(T("arc.log.powerloss", ("s", seconds)), "power.loss");
+                    Alert(msg, "power.loss");
+                    DebugLog(msg);
+                    break;
+                }
+                case ArcPowerMonitor.PowerEvent.LossShutdown:
+                {
+                    float t = Hottest(wired);
+                    string temp = t.ToString("0", CultureInfo.InvariantCulture);
+                    string msg = T("arc.warn.powerloss.shutdown", ("s", seconds), ("t", temp));
+                    LogEvent(T("arc.log.powerloss.shutdown", ("s", seconds), ("t", temp)), "power.shutdown");
+                    Alert(msg, "power.shutdown");
+                    DebugLog(msg);
+                    ColdShutdown(wired, announceBroken: false);
+                    break;
+                }
+                case ArcPowerMonitor.PowerEvent.LossCleared:
+                {
+                    string msg = T("arc.power.restored");
+                    LogEvent(msg, "power.restored");
+                    Alert(msg, "power.restored");
+                    DebugLog(msg);
+                    break;
+                }
+            }
+        }
+    }
+
+    /// <summary>SPEC 7.4.4: at least one rod in the reactor that is not depleted.</summary>
+    internal static bool HasUsableFuel(Reactor reactor)
+    {
+        Inventory? inventory = reactor.Item.OwnInventory;
+        if (inventory == null)
+        {
+            return reactor.AvailableFuel > 0f;
         }
 
-        if (_outageShutdownDone)
+        for (int slot = 0; slot < inventory.Capacity; slot++)
         {
-            return;
+            Item? rod = inventory.GetItemAt(slot);
+            if (rod != null && rod.Condition > 0f)
+            {
+                return true;
+            }
         }
 
-        _outageElapsed += Math.Max(deltaTime, 0f);
-        if (_outageElapsed >= OutageShutdownSeconds)
+        return false;
+    }
+
+    /// <summary>
+    /// SPEC 7.4.4: a reactor without usable fuel is shut down and kept off,
+    /// whatever autorestart says, until a rod is inserted. One message when
+    /// it is taken off and one when fuel is back.
+    /// </summary>
+    private bool HoldIfNoFuel(Reactor reactor)
+    {
+        ushort id = reactor.Item.ID;
+        string n = DisplayIndex(reactor).ToString(CultureInfo.InvariantCulture);
+        if (!HasUsableFuel(reactor))
         {
-            float t = Hottest(wired);
-            string temp = t.ToString("0", CultureInfo.InvariantCulture);
-            string seconds = OutageSecondsText();
-            string msg = T("arc.warn.powerloss.shutdown", ("s", seconds), ("t", temp));
-            LogEvent(T("arc.log.powerloss.shutdown", ("s", seconds), ("t", temp)));
-            Alert(msg);
-            DebugLog(msg);
-            ColdShutdown(wired, announceBroken: false);
-            _outageShutdownDone = true;
+            ShutdownReactor(reactor);
+            if (_noFuelHeld.Add(id))
+            {
+                string msg = T("arc.fuel.empty.off", ("n", n));
+                LogEvent(msg, "fuel.empty." + id);
+                Alert(msg, "fuel.empty." + id);
+                DebugLog(msg);
+            }
+
+            return true;
         }
+
+        if (_noFuelHeld.Remove(id))
+        {
+            string msg = T("arc.fuel.empty.back", ("n", n));
+            LogEvent(msg, "fuel.back." + id);
+            WriteLine(msg, ArcStatusFormat.Tone.Ok);
+            DebugLog(msg);
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The highest turbine setpoint automatic mode uses for a fuel amount
+    /// (above it 50 C cannot be held), SPEC 7.3.1.
+    /// </summary>
+    internal static float TurbineCeiling(float fuel)
+    {
+        fuel = Math.Max(0.0001f, fuel);
+        float capFission = Math.Min(100f, fuel);
+        return Math.Min(100f, Math.Max(0f, capFission * fuel / TargetTemperature - TargetTemperature));
     }
 
     private void ReleaseLostOwnership(List<Reactor> stillWired)
@@ -424,6 +499,11 @@ public partial class ArcTerminal
                 ShutdownReactor(reactor);
                 continue;
             }
+            if (HoldIfNoFuel(reactor))
+            {
+                // No rod left: off until fuel is inserted; the others take the load.
+                continue;
+            }
             float fuel = Math.Max(0f, reactor.AvailableFuel);
             if (fuel <= 0f)
             {
@@ -462,7 +542,7 @@ public partial class ArcTerminal
         {
             float fuel = Math.Max(0.0001f, reactor.AvailableFuel);
             float capFission = Math.Min(100f, fuel);
-            float tMax = Math.Min(100f, Math.Max(0f, capFission * fuel / TargetTemperature - TargetTemperature));
+            float tMax = TurbineCeiling(fuel);
             float turbineSet = warmIdle ? 0f : Math.Min(100f * u, tMax);
 
             // Heat protection starts reducing fission at 55 C (SPEC 9.2), before the 59 C trip.
@@ -520,6 +600,10 @@ public partial class ArcTerminal
                 ShutdownReactor(reactor);
                 continue;
             }
+            if (HoldIfNoFuel(reactor))
+            {
+                continue;
+            }
             float fuel = Math.Max(0.0001f, reactor.AvailableFuel);
             float capFission = Math.Min(100f, fuel);
             // Temporary actual turbine around the limited setpoint so fission holds ~50 C.
@@ -553,7 +637,7 @@ public partial class ArcTerminal
                 ShutdownReactor(reactor);
             }
         }
-        if (announceBroken && HasPower && !_warnedBroken)
+        if (announceBroken && SupplyPresent && !_warnedBroken)
         {
             _warnedBroken = true;
             WriteLine(T("arc.cond.broken"));
@@ -648,11 +732,19 @@ public partial class ArcTerminal
         user ??= FindSelectedUser();
         if (IsPinPending(user))
         {
+            // SPEC 5.3 / 6.3.7: the digits alone, or "pin <digits>" (radio:
+            // "arc pin <digits>"), go to the same check, counter and lockout.
             string trimmed = raw.Trim();
-            bool looksLikePin = trimmed.Length <= 4 && trimmed.All(char.IsDigit);
-            if (looksLikePin)
+            string? digits = trimmed.Length <= 4 && trimmed.All(char.IsDigit)
+                ? trimmed
+                : PinEntryDigits(raw, fromRadio, user);
+            if (digits != null)
             {
-                HandlePinEntry(user, trimmed);
+                HandlePinEntry(user, digits);
+            }
+            else if (fromRadio)
+            {
+                WriteLine(T("arc.pin.prompt.radio"));
             }
             else
             {
@@ -675,6 +767,21 @@ public partial class ArcTerminal
 
         // SPEC 6.4: Hungarian (or English) words to the English command.
         (cmd, arg) = CommandWordsFor(user).Translate(cmd, arg);
+
+        if (cmd == "pin" && IsPinDigits(arg))
+        {
+            // PIN entry, not the captain's set/clear (SPEC 5.3).
+            if (string.IsNullOrEmpty(_pin))
+            {
+                WriteLine(T("arc.pin.notset"), ArcStatusFormat.Tone.Warn);
+            }
+            else
+            {
+                HandlePinEntry(user, arg!);
+            }
+
+            return;
+        }
 
         bool lockdownOff = cmd == "lockdown" && (arg?.StartsWith("off", StringComparison.OrdinalIgnoreCase) ?? false);
         if (_lockdown && !lockdownOff)
@@ -737,6 +844,24 @@ public partial class ArcTerminal
         cmd = head;
         arg = parts.Length > 1 ? string.Join(" ", parts, 1, parts.Length - 1) : null;
         return true;
+    }
+
+    /// <summary>"pin 1234" (radio: "arc pin 1234") as a PIN entry: the digits, or null.</summary>
+    private string? PinEntryDigits(string raw, bool fromRadio, Character? user)
+    {
+        string[] parts = SplitCommand(raw);
+        if (!TryParseCommand(parts, fromRadio, out string cmd, out string? arg))
+        {
+            return null;
+        }
+
+        (cmd, arg) = CommandWordsFor(user).Translate(cmd, arg);
+        return cmd == "pin" && IsPinDigits(arg) ? arg : null;
+    }
+
+    internal static bool IsPinDigits(string? arg)
+    {
+        return arg != null && arg.Length >= 1 && arg.Length <= 8 && arg.All(char.IsDigit);
     }
 
     private static string[] SplitCommand(string raw)
@@ -821,6 +946,17 @@ public partial class ArcTerminal
                 break;
             case "fuel":
                 WriteFuel();
+                break;
+            case "cls":
+                if (fromRadio)
+                {
+                    // Terminal only: nothing to clear on the radio.
+                    WriteLine(T("arc.cmd.cls.radio"), ArcStatusFormat.Tone.Warn);
+                }
+                else
+                {
+                    ClearScreen();
+                }
                 break;
             case "log":
                 WriteLog(arg);

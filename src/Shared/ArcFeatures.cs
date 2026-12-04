@@ -22,7 +22,6 @@ internal static class ArcReactorLock
 public partial class ArcTerminal
 {
     private const float ReserveHysteresisPoints = 5f;
-    private const float OverloadSeconds = 3f;
     private const int LogCapacity = 50;
     private const int PinLockoutFails = 3;
     private const int PinLockdownFails = 5;
@@ -48,8 +47,7 @@ public partial class ArcTerminal
     private readonly List<(string Time, string Text)> _log = new();
     private readonly Dictionary<ushort, bool> _batteryHeld = new();
     private readonly HashSet<(ushort Reactor, int Slot)> _fuelWarnedSlots = new();
-    private float _overloadTimer;
-    private bool _overloadWarned;
+    private readonly ArcAlertLimiter _alertLimiter = new();
 #if CLIENT
     private float _flickerTimer;
     private bool _flickerDark;
@@ -274,6 +272,12 @@ public partial class ArcTerminal
             return;
         }
 
+        if (_outputCapture != null)
+        {
+            // A radio entry: nothing on the terminal screen (SPEC 6.3.7).
+            return;
+        }
+
         int n = Math.Clamp((raw ?? "").Trim().Length, 0, 4);
         SetTerminalShowMessage(_terminal, new string('*', Math.Max(n, 1)));
         IList? history = GetMessageHistory(_terminal);
@@ -320,7 +324,13 @@ public partial class ArcTerminal
             return false;
         }
 
-        ArcTerminal? target = FindRadioTarget(sender, radio, looksLikePin);
+        // "arc pin 1234" is a PIN entry too (SPEC 6.3.7): it may reach a
+        // terminal in lockdown, the same as the digits alone.
+        string[] words = trimmed.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        bool pinCommand = looksLikeCommand && words.Length == 3
+            && ArcCommandWords.Fold(words[1]) == "pin" && IsPinDigits(words[2]);
+
+        ArcTerminal? target = FindRadioTarget(sender, radio, looksLikePin || pinCommand);
         if (target == null)
         {
             return looksLikeCommand;
@@ -349,7 +359,10 @@ public partial class ArcTerminal
 
             if (looksLikeCommand)
             {
-                reply = T("arc.pin.prompt");
+                // "arc pin <digits>" is checked; any other command gets the prompt.
+                var pending = new List<string>();
+                target.WithCapturedOutput(pending, () => target.HandleCommandLine(trimmed, fromRadio: true, sender));
+                reply = string.Join("\n", pending);
                 return true;
             }
 
@@ -787,7 +800,7 @@ public partial class ArcTerminal
         }
 
         bool broken = Item.ConditionPercentage <= 0f;
-        if (_wasBroken && !broken && HasPower)
+        if (_wasBroken && !broken && SupplyPresent)
         {
             // SPEC 4.8.2: a screwdriver repair restores control; no extra restart.
             _protectionLock = false;
@@ -795,7 +808,7 @@ public partial class ArcTerminal
             WriteLine(T("arc.cond.repaired"));
         }
 
-        if (broken && HasPower && !_warnedBroken)
+        if (broken && SupplyPresent && !_warnedBroken)
         {
             // Announced from ColdShutdown; keep the flag consistent.
         }
@@ -945,10 +958,18 @@ public partial class ArcTerminal
     /// on the radio when "radio" is on (since 0.0.15 the only switch).
     /// Every call site raises it once per event and re-arms when it clears.
     /// </summary>
-    private void Alert(string text)
+    private void Alert(string text, string? key = null)
     {
-        WriteLine(text);
-        if (_radioOn && _outputCapture == null)
+        // SPEC 14.2: at most one per key every 30 s on the terminal and every
+        // 60 s on the radio, on top of each call site's own once-per-event latch.
+        string k = key ?? text;
+        double now = Timing.TotalTime;
+        if (_alertLimiter.Allow("terminal", k, now, ArcAlertLimiter.TerminalSeconds))
+        {
+            WriteLine(text);
+        }
+
+        if (_radioOn && _outputCapture == null && _alertLimiter.Allow("radio", k, now, ArcAlertLimiter.RadioSeconds))
         {
             SendRadioAlert(text);
         }
@@ -1024,50 +1045,63 @@ public partial class ArcTerminal
 
     private void UpdateOverload(float deltaTime)
     {
-        if (!_overloadOn)
-        {
-            _overloadTimer = 0f;
-            return;
-        }
-
         var wired = GetWiredReactors();
         if (wired.Count == 0)
         {
+            _power.ResetOverload();
             return;
         }
 
-        float load = GetGridLoad(wired[0]) ?? 0f;
-        float supply = 0f;
+        // SPEC 9.7: against what is actually delivered, not rated outputs.
+        GridInfo? grid = FindConnection(wired[0].Item, "power_out")?.Grid;
+        float load = grid?.Load ?? (GetGridLoad(wired[0]) ?? 0f);
+        float delivered = grid?.Power ?? 0f;
+        float reactors = 0f;
         foreach (Reactor reactor in wired)
         {
-            supply += Math.Max(0f, GetReactorMaxOutput(reactor));
+            if (!reactor.PowerOn || reactor.Item.ConditionPercentage <= 0f || !HasUsableFuel(reactor))
+            {
+                continue;
+            }
+
+            float max = Math.Max(0f, GetReactorMaxOutput(reactor));
+            reactors += _autoMode ? max * TurbineCeiling(reactor.AvailableFuel) / 100f : max;
         }
 
-        if (_batteryOn)
+        if (_autoMode && _outputLimitKw is float cap && cap >= 0f)
         {
-            foreach (var (battery, onGrid) in GetBatteries(wired))
+            reactors = Math.Min(reactors, cap);
+        }
+
+        float capacity = reactors;
+        foreach (var (battery, onGrid) in GetBatteries(wired))
+        {
+            if (onGrid && !battery.OutputDisabled)
             {
-                if (onGrid && !battery.OutputDisabled)
-                {
-                    supply += Math.Max(0f, battery.MaxOutPut);
-                }
+                capacity += Math.Max(0f, battery.CurrPowerOutput);
             }
         }
 
-        if (load > supply + 1f)
+        _powerEvents.Clear();
+        _power.UpdateOverload(deltaTime, _overloadOn, load, delivered, capacity, _powerEvents);
+        foreach (ArcPowerMonitor.PowerEvent ev in _powerEvents)
         {
-            _overloadTimer += deltaTime;
-            if (_overloadTimer >= OverloadSeconds && !_overloadWarned)
+            if (ev == ArcPowerMonitor.PowerEvent.OverloadStarted)
             {
-                _overloadWarned = true;
-                Alert(T("arc.warn.overload"));
-                LogEvent(T("arc.warn.overload"));
+                string msg = T("arc.warn.overload");
+                Alert(msg, "overload");
+                LogEvent(msg, "overload");
+                DebugLog(msg + " load " + load.ToString("0", CultureInfo.InvariantCulture)
+                    + " kW, delivered " + delivered.ToString("0", CultureInfo.InvariantCulture)
+                    + " kW, capacity " + capacity.ToString("0", CultureInfo.InvariantCulture) + " kW");
             }
-        }
-        else
-        {
-            _overloadTimer = 0f;
-            _overloadWarned = false;
+            else if (ev == ArcPowerMonitor.PowerEvent.OverloadCleared)
+            {
+                string msg = T("arc.warn.overload.over");
+                Alert(msg, "overload.over");
+                LogEvent(msg, "overload.over");
+                DebugLog(msg);
+            }
         }
     }
 
@@ -1088,8 +1122,15 @@ public partial class ArcTerminal
             : string.Format(CultureInfo.InvariantCulture, "{0:00}:{1:00}", m, s);
     }
 
-    private void LogEvent(string text)
+    private void LogEvent(string text, string? rateKey = null)
     {
+        // Event-driven entries carry a key and are limited to one per 30 s
+        // (SPEC 14.3); command and PIN entries are always logged.
+        if (rateKey != null && !_alertLimiter.Allow("log", rateKey, Timing.TotalTime, ArcAlertLimiter.LogSeconds))
+        {
+            return;
+        }
+
         string time = GameTimeStamp();
         _log.Add((time, text));
         while (_log.Count > LogCapacity)

@@ -77,7 +77,7 @@ internal static class ArcOutput
         ("safety", new[] { "hp", "restart", "autorestart", "fuelwarn", "cond", "overload" }),
         ("access", new[] { "pin", "lockdown" }),
         ("alerts", new[] { "radio", "alarm", "light" }),
-        ("info", new[] { "help", "status", "fuel", "log" }),
+        ("info", new[] { "help", "status", "fuel", "log", "cls" }),
     };
 
     internal static IEnumerable<string> AllCommands()

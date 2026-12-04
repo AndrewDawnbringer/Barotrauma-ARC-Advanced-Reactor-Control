@@ -168,7 +168,7 @@
   <arc.help.cond.usage>{p}cond [0-100] | {p}cond off</arc.help.cond.usage>
   <arc.help.cond.example>{p}cond 25</arc.help.cond.example>
   <arc.help.cond.values>A number from 0 to 100, off, or no value to print the current threshold. Default: 30.</arc.help.cond.values>
-  <arc.help.overload.desc>Overload warning when the load stays higher than the reactors and batteries can supply.</arc.help.overload.desc>
+  <arc.help.overload.desc>Overload warning when, for 3 seconds, the load is higher than the reactors and batteries actually deliver at their limit; one line when it starts and one when it has been over for 5 seconds. An overload never shuts the reactors down.</arc.help.overload.desc>
   <arc.help.overload.usage>{p}overload [on|off]</arc.help.overload.usage>
   <arc.help.overload.example>{p}overload off</arc.help.overload.example>
   <arc.help.overload.values>on, off, or no value to print the current setting. Default: on.</arc.help.overload.values>
@@ -176,10 +176,10 @@
   <arc.help.battery.usage>{p}battery [on|off] | {p}battery prio [on|off] | {p}battery charge [on|off|auto] | {p}battery reserve [0-100]</arc.help.battery.usage>
   <arc.help.battery.example>{p}battery prio on</arc.help.battery.example>
   <arc.help.battery.values>on or off (management), prio on or off (default on), charge on, off, or auto (default auto), reserve 0-100 (default 10).</arc.help.battery.values>
-  <arc.help.pin.desc>Captain only: set or clear the 4-digit PIN. Entering the PIN is not a command: type only the digits when prompted.</arc.help.pin.desc>
-  <arc.help.pin.usage>{p}pin set &lt;4 digits&gt; | {p}pin clear</arc.help.pin.usage>
-  <arc.help.pin.example>{p}pin set 1234</arc.help.pin.example>
-  <arc.help.pin.values>set followed by exactly four digits, or clear. Default: no PIN.</arc.help.pin.values>
+  <arc.help.pin.desc>Enter the PIN with "pin" and the 4 digits (radio: "arc pin 1234"); on the terminal the digits alone also work when prompted. The same counter, wait and lockdown apply on the terminal and on the radio. Captain only: set or clear the 4-digit PIN.</arc.help.pin.desc>
+  <arc.help.pin.usage>{p}pin &lt;4 digits&gt; | {p}pin set &lt;4 digits&gt; | {p}pin clear</arc.help.pin.usage>
+  <arc.help.pin.example>{p}pin 1234</arc.help.pin.example>
+  <arc.help.pin.values>Four digits to enter the PIN; set followed by exactly four digits, or clear (captain). Default: no PIN.</arc.help.pin.values>
   <arc.help.lockdown.desc>Captain only: lock or unlock terminal commands. Control keeps running with the last settings.</arc.help.lockdown.desc>
   <arc.help.lockdown.usage>{p}lockdown [on|off]</arc.help.lockdown.usage>
   <arc.help.lockdown.example>{p}lockdown off</arc.help.lockdown.example>
@@ -270,7 +270,7 @@
   <arc.help.cond.brief>Reactor condition warning, 0-100 %.</arc.help.cond.brief>
   <arc.help.overload.brief>Overload warning on or off.</arc.help.overload.brief>
   <arc.help.battery.brief>Battery management and priority.</arc.help.battery.brief>
-  <arc.help.pin.brief>Captain: set or clear the 4-digit PIN.</arc.help.pin.brief>
+  <arc.help.pin.brief>Enter the PIN; captain: set or clear it.</arc.help.pin.brief>
   <arc.help.lockdown.brief>Captain: lock the terminal commands.</arc.help.lockdown.brief>
   <arc.help.radio.brief>Radio commands and alerts on or off.</arc.help.radio.brief>
   <arc.help.alarm.brief>Alarm sound on, off, or test.</arc.help.alarm.brief>
@@ -307,6 +307,19 @@
   <arc.kw.radio>radio</arc.kw.radio>
   <arc.kw.alarm>alarm</arc.kw.alarm>
   <arc.kw.light>light</arc.kw.light>
+  <arc.kw.cls>cls</arc.kw.cls>
+  <arc.help.cls.desc>Clears the messages shown on this terminal. Terminal only: over the radio it does nothing.</arc.help.cls.desc>
+  <arc.help.cls.usage>{p}cls</arc.help.cls.usage>
+  <arc.help.cls.example>{p}cls</arc.help.cls.example>
+  <arc.help.cls.values>No parameter.</arc.help.cls.values>
+  <arc.help.cls.brief>Clear the terminal screen.</arc.help.cls.brief>
+  <arc.cmd.cls.radio>cls works only on the terminal.</arc.cmd.cls.radio>
+  <arc.pin.prompt.radio>PIN required. Send "arc pin" followed by the 4 digits.</arc.pin.prompt.radio>
+  <arc.pin.notset>No PIN is set.</arc.pin.notset>
+  <arc.fuel.empty.off>[WARNING] Reactor {n}: no fuel. ARC keeps it off until fuel is inserted.</arc.fuel.empty.off>
+  <arc.fuel.empty.back>Reactor {n}: fuel inserted, ARC controls it again.</arc.fuel.empty.back>
+  <arc.warn.overload.over>Overload over: the supply covers the load again.</arc.warn.overload.over>
+  <arc.power.restored>Power restored.</arc.power.restored>
 </infotexts>
 
 

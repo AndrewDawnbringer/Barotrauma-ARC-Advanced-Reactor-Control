@@ -176,7 +176,7 @@ public partial class ArcTerminal
             AutoMode = _autoMode,
             HeatProtection = _heatProtectionOn,
             AutoRestart = _autoRestart,
-            HasPower = HasPower,
+            HasPower = SupplyPresent,
             ProtectionLock = _protectionLock,
             LimitKw = _outputLimitKw,
             ConditionWarnPercent = _condWarnPercent,

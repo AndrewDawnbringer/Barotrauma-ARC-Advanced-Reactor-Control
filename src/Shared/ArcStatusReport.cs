@@ -8,36 +8,18 @@ namespace ARC;
 public partial class ArcTerminal
 {
     /// <summary>
-    /// Radio replies are chat, not a monospaced terminal: plain compact text.
+    /// Radio replies are chat, not a monospaced terminal: compact
+    /// "label : value" lines, still coloured (the chat box renders the tags).
     /// Everything else is measured from the terminal GUI.
     /// </summary>
     private Layout CurrentLayout()
     {
-        return _outputCapture != null ? Layout.Radio : Layout.Terminal(GetTableLineWidth());
+        return _outputCapture != null ? Layout.Radio : Layout.Terminal(GetLineWidth());
     }
 
     private void WriteStatus()
     {
         WriteOutput("status", ArcOutput.BuildStatus(GatherStatus(), CurrentLayout(), T), CurrentLayout());
-    }
-
-    private void WriteStatusTable()
-    {
-        WriteOutput("table", ArcOutput.BuildStatus(GatherStatus(), CurrentLayout(), T), CurrentLayout());
-    }
-
-    private void WriteTableTest()
-    {
-        Layout lay = CurrentLayout();
-        int prefix = GetLineStartSymbolLength();
-        var lines = ArcStatusFormat.AlignmentTest(T, lay);
-        lines.Add("");
-        lines.AddRange(ArcStatusFormat.WidthRuler(lay.Width, ArcStatusFormat.MaxLineLength, prefix));
-        lines.Add("tabletest: " + (lines.Count + 1).ToString(CultureInfo.InvariantCulture)
-            + " lines (aim " + ArcStatusFormat.TargetMaxLines.ToString(CultureInfo.InvariantCulture)
-            + ", max " + ArcStatusFormat.HardMaxLines.ToString(CultureInfo.InvariantCulture)
-            + ", history cap " + ArcStatusFormat.HistoryCap.ToString(CultureInfo.InvariantCulture) + ").");
-        WriteOutput("tabletest", lines, lay);
     }
 
     /// <summary>

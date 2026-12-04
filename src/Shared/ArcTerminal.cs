@@ -60,8 +60,8 @@ public partial class ArcTerminal : Powered, IServerSerializable
     private ItemComponent? _terminal;
     private readonly ArcHistoryCursor _historyCursor = new();
     private int _historySeen;
-    private int _cachedTableWidth;
-    private bool _loggedTableWidth;
+    private int _cachedLineWidth;
+    private bool _loggedLineWidth;
 
 #if CLIENT
     private readonly HashSet<ushort> _syncedOwnedReactorIds = new();
@@ -112,7 +112,7 @@ public partial class ArcTerminal : Powered, IServerSerializable
 
         ArcHarmony.WarnLockDisabled(this);
         UpdateNetworkSync(deltaTime);
-        LogTableWidthIfNeeded();
+        LogLineWidthIfNeeded();
         UpdateStatusLamps();
     }
 
@@ -628,7 +628,7 @@ public partial class ArcTerminal : Powered, IServerSerializable
 
     internal const string DefaultLineStartSymbol = "ARC> ";
 
-    private const int ServerTableWidth = 62;
+    private const int ServerLineWidth = 62;
 
     internal int GetLineStartSymbolLength()
     {
@@ -644,23 +644,23 @@ public partial class ArcTerminal : Powered, IServerSerializable
         return DefaultLineStartSymbol.Length;
     }
 
-    internal int GetTableLineWidth()
+    internal int GetLineWidth()
     {
-        int width = MeasureTableLineWidth(out string detail);
-        if (!_loggedTableWidth || width != _cachedTableWidth)
+        int width = MeasureLineWidth(out string detail);
+        if (!_loggedLineWidth || width != _cachedLineWidth)
         {
-            DebugLog("Terminal table width: " + width + " characters. " + detail);
-            _loggedTableWidth = true;
-            _cachedTableWidth = width;
+            DebugLog("Terminal line width: " + width + " characters. " + detail);
+            _loggedLineWidth = true;
+            _cachedLineWidth = width;
         }
 
         return width;
     }
 
-    private void LogTableWidthIfNeeded()
+    private void LogLineWidthIfNeeded()
     {
 #if CLIENT
-        if (_loggedTableWidth)
+        if (_loggedLineWidth)
         {
             return;
         }
@@ -672,18 +672,18 @@ public partial class ArcTerminal : Powered, IServerSerializable
         }
 
         // Measure once the terminal GUI exists so F3 has the value
-        // even if table / tabletest has not been run yet.
+        // even before the first multi-line output.
         object? historyBox = AccessTools.Field(_terminal.GetType(), "historyBox")?.GetValue(_terminal);
         if (historyBox == null)
         {
             return;
         }
 
-        GetTableLineWidth();
+        GetLineWidth();
 #endif
     }
 
-    private int MeasureTableLineWidth(out string detail)
+    private int MeasureLineWidth(out string detail)
     {
         int prefix = GetLineStartSymbolLength();
         int fallback = Math.Max(1, ArcStatusFormat.MaxLineLength - prefix);
@@ -716,9 +716,9 @@ public partial class ArcTerminal : Powered, IServerSerializable
             + " minus prefix " + prefix.ToString(System.Globalization.CultureInfo.InvariantCulture) + ").";
         return fallback;
 #else
-        // The server has no GUI to measure. A full 195-column table would wrap on
+        // The server has no GUI to measure. A full 195-column line would wrap on
         // every client, so assume the common measured width instead.
-        int serverWidth = Math.Min(fallback, ServerTableWidth);
+        int serverWidth = Math.Min(fallback, ServerLineWidth);
         detail = "server default " + serverWidth.ToString(System.Globalization.CultureInfo.InvariantCulture)
             + " (no GUI to measure; hard cap " + ArcStatusFormat.MaxLineLength.ToString(System.Globalization.CultureInfo.InvariantCulture)
             + " minus prefix " + prefix.ToString(System.Globalization.CultureInfo.InvariantCulture) + ").";
@@ -794,7 +794,20 @@ public partial class ArcTerminal : Powered, IServerSerializable
             return;
         }
 
-        WriteLine(tone == ArcStatusFormat.Tone.Normal ? text : ArcStatusFormat.Colorize(text, tone));
+        if (tone == ArcStatusFormat.Tone.Normal)
+        {
+            WriteLine(text);
+            return;
+        }
+
+        // One tag pair per line: a tag must not span a line break.
+        var lines = new List<string>();
+        foreach (string line in SplitReplyLines(text))
+        {
+            lines.Add(ArcStatusFormat.Colorize(line, tone));
+        }
+
+        WriteLine(string.Join("\n", lines));
     }
 
     /// <summary>
@@ -830,10 +843,15 @@ public partial class ArcTerminal : Powered, IServerSerializable
 
         if (_outputCapture != null)
         {
-            // Radio replies are chat: never carry colour tags.
-            foreach (string line in SplitReplyLines(ArcStatusFormat.StripTags(text)))
+            // Radio replies are chat messages: the chat box renders the same
+            // colour tags (RichString), and it wraps long lines itself. Each
+            // line must stay within the 200-character message limit.
+            foreach (string raw in SplitReplyLines(text))
             {
-                _outputCapture.Add(line);
+                foreach (string line in ArcStatusFormat.WrapTagged(AutoTone(raw), MaxReplyLineLength))
+                {
+                    _outputCapture.Add(ArcStatusFormat.FitRaw(line));
+                }
             }
             return;
         }
@@ -852,16 +870,22 @@ public partial class ArcTerminal : Powered, IServerSerializable
             "ShowOnDisplay",
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
         PropertyInfo? showMessage = _terminal.GetType().GetProperty("ShowMessage");
+        // No line may be wider than the measured terminal (it would wrap and
+        // break the alignment) or longer than 200 characters with its tags.
+        int width = GetLineWidth();
         foreach (string raw in SplitReplyLines(text))
         {
-            string line = AutoTone(raw);
-            if (show != null)
+            foreach (string piece in ArcStatusFormat.WrapTagged(AutoTone(raw), width))
             {
-                show.Invoke(_terminal, new object[] { line, true, TerminalLime, false });
-            }
-            else
-            {
-                showMessage?.SetValue(_terminal, line);
+                string line = ArcStatusFormat.FitRaw(piece);
+                if (show != null)
+                {
+                    show.Invoke(_terminal, new object[] { line, true, TerminalLime, false });
+                }
+                else
+                {
+                    showMessage?.SetValue(_terminal, line);
+                }
             }
         }
         RememberHistory();
@@ -882,22 +906,9 @@ public partial class ArcTerminal : Powered, IServerSerializable
                 continue;
             }
 
-            // Measure without the colour tags: they are not drawn.
-            while (ArcStatusFormat.VisibleLength(line) > MaxReplyLineLength)
-            {
-                int cut = line.LastIndexOf(' ', MaxReplyLineLength);
-                if (cut < MaxReplyLineLength / 2)
-                {
-                    cut = MaxReplyLineLength;
-                }
-                yield return line[..cut].TrimEnd();
-                line = line[cut..].TrimStart();
-            }
-
-            if (line.Length > 0)
-            {
-                yield return line;
-            }
+            // Long lines are wrapped on words by the caller (WrapTagged), which
+            // keeps the colour tags whole.
+            yield return line;
         }
     }
     private void UpdateStatusLamps()

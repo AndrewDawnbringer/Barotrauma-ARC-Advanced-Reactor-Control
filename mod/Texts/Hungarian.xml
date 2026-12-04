@@ -208,21 +208,14 @@
   <arc.help.log.values>Opcionális darabszám, 1-től 50-ig. Alapértelmezés: 10.</arc.help.log.values>
   <arc.status.title>ARC ÁLLAPOT</arc.status.title>
   <arc.help.title>ARC SÚGÓ</arc.help.title>
-  <arc.tabletest.title>ARC TÁBLA TESZT</arc.tabletest.title>
-  <arc.tabletest.note>Rögzített igazítási minta.&#10;A játék saját rögzített szélességű betűje (UseMonospaceFont).&#10;A Terminal minden sor elejére kiírja: "ARC&gt; ".</arc.tabletest.note>
   <arc.lbl.control>Vezérlés</arc.lbl.control>
   <arc.lbl.reactor>Reaktor</arc.lbl.reactor>
   <arc.lbl.reactors>Reaktorok</arc.lbl.reactors>
-  <arc.lbl.rods>Rudak</arc.lbl.rods>
-  <arc.lbl.terminal>Terminál</arc.lbl.terminal>
   <arc.lbl.batteries>Akkumulátorok</arc.lbl.batteries>
-  <arc.lbl.field>Mező</arc.lbl.field>
-  <arc.lbl.value>Érték</arc.lbl.value>
   <arc.lbl.master>Főkapcsoló</arc.lbl.master>
   <arc.lbl.mode>Üzemmód</arc.lbl.mode>
   <arc.lbl.hp>Hővédelem</arc.lbl.hp>
   <arc.lbl.autorestart>Automatikus újraindítás</arc.lbl.autorestart>
-  <arc.lbl.power>Áram</arc.lbl.power>
   <arc.lbl.lock>Védelmi rögzítés</arc.lbl.lock>
   <arc.lbl.limit>Teljesítménykorlát</arc.lbl.limit>
   <arc.lbl.temperature>Hőmérséklet</arc.lbl.temperature>
@@ -230,7 +223,6 @@
   <arc.lbl.turbine>Turbina</arc.lbl.turbine>
   <arc.lbl.fuel>Üzemanyag</arc.lbl.fuel>
   <arc.lbl.condition>Kondíció</arc.lbl.condition>
-  <arc.lbl.connection>Kapcsolat</arc.lbl.connection>
   <arc.lbl.wiring>Hiányzó vezetékek</arc.lbl.wiring>
   <arc.lbl.battery>Kezelés</arc.lbl.battery>
   <arc.lbl.prio>Elsőbbség</arc.lbl.prio>
@@ -240,17 +232,17 @@
   <arc.lbl.othergrid>külön hálózaton</arc.lbl.othergrid>
   <arc.lbl.unit.c>C</arc.lbl.unit.c>
   <arc.lbl.rod>Rúd {r}</arc.lbl.rod>
+  <arc.lbl.termpower>Terminál árama</arc.lbl.termpower>
+  <arc.lbl.termcond>Terminál kondíciója</arc.lbl.termcond>
+  <arc.lbl.fuelrods>Fűtőrudak</arc.lbl.fuelrods>
+  <arc.lbl.description>Leírás</arc.lbl.description>
+  <arc.lbl.usage>Használat</arc.lbl.usage>
+  <arc.lbl.example>Példa</arc.lbl.example>
+  <arc.lbl.values>Értékek</arc.lbl.values>
+  <arc.lbl.log>Eseménynapló</arc.lbl.log>
   <arc.fuel.rod.ok>OK, kondíció {x}%</arc.fuel.rod.ok>
   <arc.fuel.rod.low>ALACSONY, kondíció {x}%</arc.fuel.rod.low>
   <arc.fuel.rod.empty>üres</arc.fuel.rod.empty>
-  <arc.help.table.desc>Ugyanaz, mint a status. Megmaradt, hogy a megszokott parancs működjön.</arc.help.table.desc>
-  <arc.help.table.usage>{p}table</arc.help.table.usage>
-  <arc.help.table.example>{p}table</arc.help.table.example>
-  <arc.help.table.values>Nincs paraméter.</arc.help.table.values>
-  <arc.help.tabletest.desc>Rögzített ASCII igazítási és színmintát ír ki, majd a szélességvonalzót.</arc.help.tabletest.desc>
-  <arc.help.tabletest.usage>{p}tabletest</arc.help.tabletest.usage>
-  <arc.help.tabletest.example>{p}tabletest</arc.help.tabletest.example>
-  <arc.help.tabletest.values>Nincs paraméter.</arc.help.tabletest.values>
   <arc.tag.warning>[FIGYELMEZTETÉS]</arc.tag.warning>
   <arc.tag.alert>[RIASZTÁS]</arc.tag.alert>
   <arc.output.cut>... a kimenet a sorkorlátnál levágva.</arc.output.cut>
@@ -259,36 +251,7 @@
   <arc.val.auto>auto</arc.val.auto>
   <arc.val.manual>kézi</arc.val.manual>
   <arc.val.ok>ok</arc.val.ok>
-  <arc.val.nopower>nincs</arc.val.nopower>
-  <arc.val.same>közös</arc.val.same>
-  <arc.val.other>külön</arc.val.other>
-  <arc.col.master>Fő</arc.col.master>
-  <arc.col.mode>Mód</arc.col.mode>
-  <arc.col.hp>Hővéd</arc.col.hp>
-  <arc.col.restart>Újraind</arc.col.restart>
-  <arc.col.power>Áram</arc.col.power>
-  <arc.col.term>Term</arc.col.term>
-  <arc.col.reactor>#</arc.col.reactor>
-  <arc.col.temp>Hő</arc.col.temp>
-  <arc.col.fission>Hasad</arc.col.fission>
-  <arc.col.turbine>Turb</arc.col.turbine>
-  <arc.col.fuel>Üzem</arc.col.fuel>
-  <arc.col.cond>Kond</arc.col.cond>
-  <arc.col.battery>Akku</arc.col.battery>
-  <arc.col.charge>Töltés</arc.col.charge>
-  <arc.col.grid>Háló</arc.col.grid>
-  <arc.col.topic>Téma</arc.col.topic>
-  <arc.col.commands>Parancsok</arc.col.commands>
-  <arc.col.command>Parancs</arc.col.command>
-  <arc.col.what>Leírás</arc.col.what>
-  <arc.col.about>Leírás</arc.col.about>
-  <arc.col.usage>Használat</arc.col.usage>
-  <arc.col.example>Példa</arc.col.example>
-  <arc.col.values>Értékek</arc.col.values>
-  <arc.col.item>Elem</arc.col.item>
-  <arc.col.text>Szöveg</arc.col.text>
-  <arc.col.time>Idő</arc.col.time>
-  <arc.col.event>Esemény</arc.col.event>
+  <arc.val.nopower>nincs áram</arc.val.nopower>
   <arc.help.topic.control>vezérlés</arc.help.topic.control>
   <arc.help.topic.safety>védelem</arc.help.topic.safety>
   <arc.help.topic.access>hozzáférés</arc.help.topic.access>
@@ -299,8 +262,6 @@
   <arc.log.trimmed>Az utolsó {shown} esemény látszik a(z) {total} közül (sorkorlát).</arc.log.trimmed>
   <arc.help.help.brief>Parancsok listája, vagy egy részletei.</arc.help.help.brief>
   <arc.help.status.brief>ARC, reaktorok, rudak, akkumulátorok.</arc.help.status.brief>
-  <arc.help.table.brief>Ugyanaz, mint a status (megszokásból).</arc.help.table.brief>
-  <arc.help.tabletest.brief>Igazítási és színminta, vonalzó.</arc.help.tabletest.brief>
   <arc.help.on.brief>ARC bekapcsolása (alapból ki).</arc.help.on.brief>
   <arc.help.off.brief>ARC kikapcsolása; a konzol feloldódik.</arc.help.off.brief>
   <arc.help.auto.brief>Automata mód (alapértelmezett).</arc.help.auto.brief>

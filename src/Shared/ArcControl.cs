@@ -21,6 +21,14 @@ public partial class ArcTerminal
     private const float DegradedFollowRate = 0.5f;
     private const float LimitedTurbinePercent = 25f;
 
+    // Below this temperature error the proportional term is off (SPEC 7.3.1).
+    // With the term on, vanilla's temperature step (up to |diff| per frame)
+    // overshoots by half the error every frame, so the reactor settles into a
+    // float rounding limit cycle around 50 C and the max output display flips
+    // 4999 / 5000 every frame at full turbine. Inside the band the feed-forward
+    // alone is exact and vanilla lands on 50 C in one step.
+    private const float TemperatureDeadband = 0.5f;
+
     // First terminal to obtain valid wiring keeps the reactor (SPEC 7.1).
     private static readonly Dictionary<ushort, ArcTerminal> ReactorOwners = new();
 
@@ -465,8 +473,18 @@ public partial class ArcTerminal
     {
         // From the actual turbine output, not the setpoint (SPEC 7.3.1).
         float fission = TargetTemperature * (reactor.TurbineOutput + TargetTemperature) / fuel
-            + 0.5f * TargetTemperature * (TargetTemperature - reactor.Temperature) / fuel;
+            + TemperatureCorrection(reactor.Temperature) / fuel;
         return Math.Clamp(fission, 0f, capFission);
+    }
+
+    /// <summary>
+    /// The proportional temperature term (0.5 * 50 * error), zero inside the
+    /// deadband so the temperature does not alternate around 50 C every frame.
+    /// </summary>
+    internal static float TemperatureCorrection(float temperature)
+    {
+        float error = TargetTemperature - temperature;
+        return Math.Abs(error) < TemperatureDeadband ? 0f : 0.5f * TargetTemperature * error;
     }
 
     private void ApplyLimitedOperation(List<Reactor> wired, float deltaTime)
@@ -486,7 +504,7 @@ public partial class ArcTerminal
             float capFission = Math.Min(100f, fuel);
             // Temporary actual turbine around the limited setpoint so fission holds ~50 C.
             float fission = TargetTemperature * (LimitedTurbinePercent + TargetTemperature) / fuel
-                + 0.5f * TargetTemperature * (TargetTemperature - reactor.Temperature) / fuel;
+                + TemperatureCorrection(reactor.Temperature) / fuel;
             fission = Math.Clamp(fission, 0f, capFission);
             SetReactor(reactor, fission, LimitedTurbinePercent, powerOn: true, deltaTime, degraded: false);
         }
@@ -712,12 +730,6 @@ public partial class ArcTerminal
                 break;
             case "status":
                 WriteStatus();
-                break;
-            case "table":
-                WriteStatusTable();
-                break;
-            case "tabletest":
-                WriteTableTest();
                 break;
             case "on":
                 _masterOn = true;

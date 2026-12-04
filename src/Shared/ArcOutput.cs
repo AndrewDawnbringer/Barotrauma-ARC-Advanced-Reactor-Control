@@ -64,10 +64,10 @@ internal sealed class StatusModel
 }
 
 /// <summary>
-/// Builds every multi-line command output as ASCII tables (or the compact
-/// "label : value" form when the width is below 24). Pure functions: the
-/// ArcTerminal glue only gathers the data and writes the lines out.
-/// All user-facing text comes from the locale files.
+/// Builds every multi-line command output as groups of aligned
+/// "label : value" lines with full words (the pre-0.0.11 layout, coloured).
+/// Pure functions: the ArcTerminal glue only gathers the data and writes the
+/// lines out. All user-facing text comes from the locale files.
 /// </summary>
 internal static class ArcOutput
 {
@@ -77,7 +77,7 @@ internal static class ArcOutput
         ("safety", new[] { "hp", "restart", "autorestart", "fuelwarn", "cond", "overload" }),
         ("access", new[] { "pin", "lockdown" }),
         ("alerts", new[] { "chat", "radio", "alarm", "light" }),
-        ("info", new[] { "help", "status", "table", "tabletest", "log" }),
+        ("info", new[] { "help", "status", "log" }),
     };
 
     internal static IEnumerable<string> AllCommands()
@@ -103,6 +103,8 @@ internal static class ArcOutput
 
     private static string N2(float value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 
+    private static string Pct(float value) => N0(value) + " %";
+
     private static ArcStatusFormat.Tone ConditionTone(float percent, float warnBelow)
     {
         return percent <= 0f
@@ -110,55 +112,29 @@ internal static class ArcOutput
             : (percent < warnBelow ? ArcStatusFormat.Tone.Warn : ArcStatusFormat.Tone.Ok);
     }
 
+    private static ArcStatusFormat.Tone TemperatureTone(float celsius)
+    {
+        return celsius >= 69f
+            ? ArcStatusFormat.Tone.Error
+            : (celsius >= 50f ? ArcStatusFormat.Tone.Warn : ArcStatusFormat.Tone.Normal);
+    }
+
     private static string OnOff(Translate tr, bool on) => tr(on ? "arc.val.on" : "arc.val.off");
+
+    private static Cell OnOffCell(Translate tr, bool on, bool warnWhenOff)
+    {
+        return new Cell(OnOff(tr, on), on ? ArcStatusFormat.Tone.Ok : (warnWhenOff ? ArcStatusFormat.Tone.Warn : ArcStatusFormat.Tone.Normal));
+    }
+
+    private static string ReactorName(Translate tr, int number)
+    {
+        return tr("arc.lbl.reactor") + " " + number.ToString(CultureInfo.InvariantCulture);
+    }
 
     // ----- status -----
 
     internal static List<string> BuildStatus(StatusModel m, Layout lay, Translate tr)
     {
-        var lines = new List<string>
-        {
-            ArcStatusFormat.Paint(
-                ArcStatusFormat.Fit(ArcStatusFormat.Header(tr("arc.status.title")), Math.Max(1, lay.Width)),
-                ArcStatusFormat.Tone.Header,
-                lay.Color)
-        };
-
-        var tone = ArcStatusFormat.Tone.Normal;
-        var controlHeaders = new Cell[]
-        {
-            tr("arc.col.master"), tr("arc.col.mode"), tr("arc.col.hp"),
-            tr("arc.col.restart"), tr("arc.col.power"), tr("arc.col.term")
-        };
-        var controlRow = new[]
-        {
-            new Cell(OnOff(tr, m.MasterOn), m.MasterOn ? ArcStatusFormat.Tone.Ok : ArcStatusFormat.Tone.Warn),
-            new Cell(tr(m.AutoMode ? "arc.val.auto" : "arc.val.manual"), tone),
-            new Cell(OnOff(tr, m.HeatProtection), m.HeatProtection ? ArcStatusFormat.Tone.Ok : ArcStatusFormat.Tone.Warn),
-            new Cell(OnOff(tr, m.AutoRestart), tone),
-            m.HasPower
-                ? new Cell(tr("arc.val.ok"), ArcStatusFormat.Tone.Ok)
-                : new Cell(tr("arc.val.nopower"), ArcStatusFormat.Tone.Error),
-            new Cell(N0(m.TerminalCondition) + "%", ConditionTone(m.TerminalCondition, 50f)),
-        };
-        lines.AddRange(ArcStatusFormat.Table(
-            null,
-            controlHeaders,
-            new List<Cell[]> { controlRow },
-            lay,
-            "",
-            new Cell[] { tr("arc.lbl.field"), tr("arc.lbl.value") }));
-
-        if (m.ProtectionLock)
-        {
-            lines.AddRange(ArcStatusFormat.Wrapped(tr("arc.status.tripped"), ArcStatusFormat.Tone.Error, lay));
-        }
-
-        if (m.LimitKw is float kw)
-        {
-            lines.AddRange(ArcStatusFormat.Wrapped(tr("arc.status.limit", ("kw", N2(kw))), ArcStatusFormat.Tone.Normal, lay));
-        }
-
         var wired = new List<ReactorInfo>();
         foreach (ReactorInfo reactor in m.Reactors)
         {
@@ -168,127 +144,217 @@ internal static class ArcOutput
             }
         }
 
-        if (wired.Count > 0)
+        List<string> lines = BuildStatusWith(m, wired, lay, tr, ReactorView.Groups)!;
+        if (lines.Count > ArcStatusFormat.TargetMaxLines && wired.Count >= 2)
         {
-            lines.AddRange(BuildReactorTable(wired, m.ConditionWarnPercent, lay, tr));
-            lines.AddRange(BuildRods(wired, lay, tr));
-        }
-        else
-        {
-            lines.AddRange(ArcStatusFormat.Wrapped(tr("arc.status.noreactor"), ArcStatusFormat.Tone.Error, lay));
-        }
-
-        foreach (ReactorInfo reactor in m.Reactors)
-        {
-            if (!reactor.Wired)
+            // Too long as one group per reactor: one line per reactor in fixed
+            // columns (full-word headers) if they fit the width, otherwise one
+            // "Reactor n : Temperature 50 C, Fission 33 %, ..." row each.
+            foreach (ReactorView view in new[] { ReactorView.Columns, ReactorView.Rows })
             {
-                lines.AddRange(ArcStatusFormat.Wrapped(
-                    tr("arc.wiring.missing",
-                        ("n", reactor.Number.ToString(CultureInfo.InvariantCulture)),
-                        ("pins", string.Join(", ", reactor.Missing))),
-                    ArcStatusFormat.Tone.Error,
-                    lay));
-            }
-        }
-
-        string charge = tr(m.ChargeMode == 1 ? "arc.val.on" : (m.ChargeMode == 2 ? "arc.val.off" : "arc.val.auto"));
-        lines.AddRange(ArcStatusFormat.Wrapped(
-            tr("arc.status.battery",
-                ("on", OnOff(tr, m.BatteryOn)),
-                ("prio", OnOff(tr, m.BatteryPrio)),
-                ("charge", charge),
-                ("reserve", N0(m.BatteryReserve))),
-            ArcStatusFormat.Tone.Header,
-            lay));
-
-        if (m.Batteries.Count > 0)
-        {
-            var rows = new List<Cell[]>();
-            foreach (BatteryInfo battery in m.Batteries)
-            {
-                rows.Add(new[]
+                List<string>? shorter = BuildStatusWith(m, wired, lay, tr, view);
+                if (shorter != null && shorter.Count < lines.Count)
                 {
-                    new Cell(battery.Name),
-                    new Cell(N0(battery.Percent) + "%", battery.Percent <= m.BatteryReserve ? ArcStatusFormat.Tone.Warn : ArcStatusFormat.Tone.Ok),
-                    new Cell(tr(battery.OnGrid ? "arc.val.same" : "arc.val.other"), battery.OnGrid ? ArcStatusFormat.Tone.Normal : ArcStatusFormat.Tone.Warn),
-                });
+                    lines = shorter;
+                }
             }
-
-            lines.AddRange(ArcStatusFormat.Table(
-                null,
-                new Cell[] { tr("arc.col.battery"), tr("arc.col.charge"), tr("arc.col.grid") },
-                rows,
-                lay));
         }
 
         return lines;
     }
 
-    private static List<string> BuildReactorTable(List<ReactorInfo> wired, float condWarn, Layout lay, Translate tr)
+    private enum ReactorView
     {
-        var rows = new List<Cell[]>();
-        foreach (ReactorInfo r in wired)
-        {
-            var tempTone = r.Temperature >= 69f
-                ? ArcStatusFormat.Tone.Error
-                : (r.Temperature >= 50f ? ArcStatusFormat.Tone.Warn : ArcStatusFormat.Tone.Normal);
-            rows.Add(new[]
-            {
-                new Cell(r.Number.ToString(CultureInfo.InvariantCulture)),
-                new Cell(N0(r.Temperature) + tr("arc.lbl.unit.c"), tempTone),
-                new Cell(N0(r.Fission) + "%"),
-                new Cell(N0(r.Turbine) + "%"),
-                new Cell(N0(r.Fuel)),
-                new Cell(N0(r.Condition) + "%", ConditionTone(r.Condition, condWarn)),
-            });
-        }
-
-        return ArcStatusFormat.Table(
-            null,
-            new Cell[]
-            {
-                tr("arc.col.reactor"), tr("arc.col.temp"), tr("arc.col.fission"),
-                tr("arc.col.turbine"), tr("arc.col.fuel"), tr("arc.col.cond")
-            },
-            rows,
-            lay,
-            tr("arc.lbl.reactor") + " ");
+        Groups,
+        Columns,
+        Rows
     }
 
-    /// <summary>The fuel rods of every wired reactor in one table (also printed after "on").</summary>
-    internal static List<string> BuildRods(IReadOnlyList<ReactorInfo> wired, Layout lay, Translate tr)
+    private static List<string>? BuildStatusWith(StatusModel m, List<ReactorInfo> wired, Layout lay, Translate tr, ReactorView view)
     {
-        var rows = new List<Cell[]>();
-        foreach (ReactorInfo r in wired)
+        var lines = ArcStatusFormat.Title(tr("arc.status.title"), lay);
+
+        var control = new List<Row>
         {
-            if (r.Rods == null)
+            new Row(tr("arc.lbl.master"), OnOffCell(tr, m.MasterOn, true)),
+            Row.Of(tr("arc.lbl.mode"), tr(m.AutoMode ? "arc.val.auto" : "arc.val.manual")),
+            new Row(tr("arc.lbl.hp"), OnOffCell(tr, m.HeatProtection, true)),
+            new Row(tr("arc.lbl.autorestart"), OnOffCell(tr, m.AutoRestart, false)),
+            m.HasPower
+                ? Row.Of(tr("arc.lbl.termpower"), tr("arc.val.ok"), ArcStatusFormat.Tone.Ok)
+                : Row.Of(tr("arc.lbl.termpower"), tr("arc.val.nopower"), ArcStatusFormat.Tone.Error),
+            Row.Of(tr("arc.lbl.termcond"), Pct(m.TerminalCondition), ConditionTone(m.TerminalCondition, 50f)),
+        };
+        if (m.ProtectionLock)
+        {
+            control.Add(Row.Of(tr("arc.lbl.lock"), tr("arc.status.tripped"), ArcStatusFormat.Tone.Error));
+        }
+
+        if (m.LimitKw is float kw)
+        {
+            control.Add(Row.Of(tr("arc.lbl.limit"), N2(kw) + " kW"));
+        }
+
+        control.Add(Row.Of(
+            tr("arc.lbl.reactors"),
+            wired.Count.ToString(CultureInfo.InvariantCulture),
+            wired.Count > 0 ? ArcStatusFormat.Tone.Ok : ArcStatusFormat.Tone.Error));
+        lines.AddRange(ArcStatusFormat.Group(tr("arc.lbl.control"), control, lay));
+
+        List<string>? reactorColumns = view == ReactorView.Columns ? BuildReactorColumns(wired, m.ConditionWarnPercent, lay, tr) : null;
+        if (view == ReactorView.Columns && reactorColumns == null)
+        {
+            return null;
+        }
+
+        if (view == ReactorView.Rows)
+        {
+            var reactorRows = new List<Row>();
+            var rodRows = new List<Row>();
+            foreach (ReactorInfo r in wired)
+            {
+                reactorRows.Add(new Row(
+                    ReactorName(tr, r.Number),
+                    new Cell(tr("arc.lbl.temperature") + " " + N0(r.Temperature) + " " + tr("arc.lbl.unit.c"), TemperatureTone(r.Temperature)),
+                    new Cell(tr("arc.lbl.fission") + " " + Pct(r.Fission)),
+                    new Cell(tr("arc.lbl.turbine") + " " + Pct(r.Turbine)),
+                    new Cell(tr("arc.lbl.fuel") + " " + N0(r.Fuel)),
+                    new Cell(tr("arc.lbl.condition") + " " + Pct(r.Condition), ConditionTone(r.Condition, m.ConditionWarnPercent))));
+                Cell[]? rods = RodCells(r, tr);
+                if (rods != null)
+                {
+                    rodRows.Add(new Row(ReactorName(tr, r.Number), rods));
+                }
+            }
+
+            lines.Add("");
+            lines.AddRange(ArcStatusFormat.Group(tr("arc.lbl.reactors"), reactorRows, lay));
+            if (rodRows.Count > 0)
+            {
+                lines.Add("");
+                lines.AddRange(ArcStatusFormat.Group(tr("arc.lbl.fuelrods"), rodRows, lay));
+            }
+        }
+        else if (reactorColumns != null)
+        {
+            lines.Add("");
+            lines.AddRange(ArcStatusFormat.Section(tr("arc.lbl.reactors"), lay));
+            lines.AddRange(reactorColumns);
+            List<string>? rodColumns = BuildRodColumns(wired, lay, tr);
+            if (rodColumns != null)
+            {
+                lines.Add("");
+                lines.AddRange(ArcStatusFormat.Section(tr("arc.lbl.fuelrods"), lay));
+                lines.AddRange(rodColumns);
+            }
+        }
+        else
+        {
+            foreach (ReactorInfo r in wired)
+            {
+                var rows = new List<Row>
+                {
+                    Row.Of(tr("arc.lbl.temperature"), N0(r.Temperature) + " " + tr("arc.lbl.unit.c"), TemperatureTone(r.Temperature)),
+                    Row.Of(tr("arc.lbl.fission"), Pct(r.Fission)),
+                    Row.Of(tr("arc.lbl.turbine"), Pct(r.Turbine)),
+                    Row.Of(tr("arc.lbl.fuel"), N0(r.Fuel)),
+                    Row.Of(tr("arc.lbl.condition"), Pct(r.Condition), ConditionTone(r.Condition, m.ConditionWarnPercent)),
+                };
+                Cell[]? rods = RodCells(r, tr);
+                if (rods != null)
+                {
+                    rows.Add(new Row(tr("arc.lbl.fuelrods"), rods));
+                }
+
+                lines.Add("");
+                lines.AddRange(ArcStatusFormat.Group(ReactorName(tr, r.Number), rows, lay));
+            }
+        }
+
+        foreach (ReactorInfo r in m.Reactors)
+        {
+            if (r.Wired)
             {
                 continue;
             }
 
-            var row = new Cell[5];
-            row[0] = new Cell(r.Number.ToString(CultureInfo.InvariantCulture));
-            for (int slot = 0; slot < 4; slot++)
+            var missing = new Cell[r.Missing.Count];
+            for (int i = 0; i < r.Missing.Count; i++)
             {
-                RodInfo? rod = slot < r.Rods.Length ? r.Rods[slot] : null;
-                if (rod == null)
-                {
-                    row[slot + 1] = new Cell(tr("arc.fuel.rod.empty"), ArcStatusFormat.Tone.Warn);
-                }
-                else if (rod.State == RodState.Empty)
-                {
-                    row[slot + 1] = new Cell(tr("arc.fuel.rod.empty"), ArcStatusFormat.Tone.Error);
-                }
-                else if (rod.State == RodState.Low)
-                {
-                    row[slot + 1] = new Cell(N0(rod.Percent) + "%", ArcStatusFormat.Tone.Warn);
-                }
-                else
-                {
-                    row[slot + 1] = new Cell(N0(rod.Percent) + "%", ArcStatusFormat.Tone.Ok);
-                }
+                missing[i] = new Cell(r.Missing[i], ArcStatusFormat.Tone.Error);
             }
 
+            lines.Add("");
+            lines.AddRange(ArcStatusFormat.Group(ReactorName(tr, r.Number), new List<Row> { new Row(tr("arc.lbl.wiring"), missing) }, lay));
+        }
+
+        if (wired.Count == 0)
+        {
+            lines.Add("");
+            lines.AddRange(ArcStatusFormat.Wrapped(tr("arc.status.noreactor"), ArcStatusFormat.Tone.Error, lay));
+        }
+
+        string charge = tr(m.ChargeMode == 1 ? "arc.val.on" : (m.ChargeMode == 2 ? "arc.val.off" : "arc.val.auto"));
+        var batteries = new List<Row>
+        {
+            new Row(tr("arc.lbl.battery"), OnOffCell(tr, m.BatteryOn, false)),
+            new Row(tr("arc.lbl.prio"), OnOffCell(tr, m.BatteryPrio, false)),
+            Row.Of(tr("arc.lbl.charge"), charge),
+            Row.Of(tr("arc.lbl.reserve"), Pct(m.BatteryReserve)),
+        };
+        foreach (BatteryInfo battery in m.Batteries)
+        {
+            batteries.Add(new Row(
+                battery.Name,
+                new Cell(Pct(battery.Percent), battery.Percent <= m.BatteryReserve ? ArcStatusFormat.Tone.Warn : ArcStatusFormat.Tone.Ok),
+                new Cell(tr(battery.OnGrid ? "arc.lbl.samegrid" : "arc.lbl.othergrid"), battery.OnGrid ? ArcStatusFormat.Tone.Normal : ArcStatusFormat.Tone.Warn)));
+        }
+
+        lines.Add("");
+        lines.AddRange(ArcStatusFormat.Group(tr("arc.lbl.batteries"), batteries, lay));
+        return lines;
+    }
+
+    private static List<string>? BuildReactorColumns(List<ReactorInfo> wired, float condWarn, Layout lay, Translate tr)
+    {
+        var rows = new List<Cell[]>();
+        foreach (ReactorInfo r in wired)
+        {
+            rows.Add(new[]
+            {
+                new Cell(r.Number.ToString(CultureInfo.InvariantCulture)),
+                new Cell(N0(r.Temperature) + " " + tr("arc.lbl.unit.c"), TemperatureTone(r.Temperature)),
+                new Cell(Pct(r.Fission)),
+                new Cell(Pct(r.Turbine)),
+                new Cell(N0(r.Fuel)),
+                new Cell(Pct(r.Condition), ConditionTone(r.Condition, condWarn)),
+            });
+        }
+
+        return ArcStatusFormat.Columns(
+            new[]
+            {
+                tr("arc.lbl.reactor"), tr("arc.lbl.temperature"), tr("arc.lbl.fission"),
+                tr("arc.lbl.turbine"), tr("arc.lbl.fuel"), tr("arc.lbl.condition")
+            },
+            rows,
+            lay);
+    }
+
+    private static List<string>? BuildRodColumns(List<ReactorInfo> wired, Layout lay, Translate tr)
+    {
+        var rows = new List<Cell[]>();
+        foreach (ReactorInfo r in wired)
+        {
+            Cell[]? rods = RodCells(r, tr, withNames: false);
+            if (rods == null)
+            {
+                continue;
+            }
+
+            var row = new Cell[rods.Length + 1];
+            row[0] = new Cell(r.Number.ToString(CultureInfo.InvariantCulture));
+            Array.Copy(rods, 0, row, 1, rods.Length);
             rows.Add(row);
         }
 
@@ -297,21 +363,74 @@ internal static class ArcOutput
             return new List<string>();
         }
 
-        var headers = new Cell[5];
-        headers[0] = tr("arc.lbl.rods");
-        for (int slot = 0; slot < 4; slot++)
+        var headers = new List<string> { tr("arc.lbl.reactor") };
+        for (int slot = 1; slot <= 4; slot++)
         {
-            headers[slot + 1] = tr("arc.lbl.rod", ("r", (slot + 1).ToString(CultureInfo.InvariantCulture)));
+            headers.Add(tr("arc.lbl.rod", ("r", slot.ToString(CultureInfo.InvariantCulture))));
         }
 
-        return ArcStatusFormat.Table(null, headers, rows, lay, tr("arc.lbl.rods") + " ");
+        return ArcStatusFormat.Columns(headers, rows, lay);
+    }
+
+    /// <summary>The four fuel rod slots ("Rod 1: 80 %"), or null without a fuel container.</summary>
+    private static Cell[]? RodCells(ReactorInfo r, Translate tr, bool withNames = true)
+    {
+        if (r.Rods == null)
+        {
+            return null;
+        }
+
+        var cells = new Cell[4];
+        for (int slot = 0; slot < 4; slot++)
+        {
+            RodInfo? rod = slot < r.Rods.Length ? r.Rods[slot] : null;
+            string text;
+            ArcStatusFormat.Tone tone;
+            if (rod == null)
+            {
+                text = tr("arc.fuel.rod.empty");
+                tone = ArcStatusFormat.Tone.Warn;
+            }
+            else if (rod.State == RodState.Empty)
+            {
+                text = tr("arc.fuel.rod.empty");
+                tone = ArcStatusFormat.Tone.Error;
+            }
+            else
+            {
+                text = Pct(rod.Percent);
+                tone = rod.State == RodState.Low ? ArcStatusFormat.Tone.Warn : ArcStatusFormat.Tone.Ok;
+            }
+
+            string name = tr("arc.lbl.rod", ("r", (slot + 1).ToString(CultureInfo.InvariantCulture)));
+            cells[slot] = new Cell(withNames ? name + ": " + text : text, tone);
+        }
+
+        return cells;
+    }
+
+    /// <summary>The fuel rods of every wired reactor (printed after "on").</summary>
+    internal static List<string> BuildRods(IReadOnlyList<ReactorInfo> wired, Layout lay, Translate tr)
+    {
+        var rows = new List<Row>();
+        foreach (ReactorInfo r in wired)
+        {
+            Cell[]? rods = RodCells(r, tr);
+            if (rods != null)
+            {
+                rows.Add(new Row(ReactorName(tr, r.Number), rods));
+            }
+        }
+
+        return rows.Count == 0 ? new List<string>() : ArcStatusFormat.Group(tr("arc.lbl.fuelrods"), rows, lay);
     }
 
     // ----- help -----
 
     /// <summary>
-    /// "help" (overview of topics), "help topic" (one table of commands) or
-    /// "help command" (one table of its details). Returns null if unknown.
+    /// "help" (overview of topics), "help topic" (the commands of one topic)
+    /// or "help command" (its description, usage, example and values).
+    /// Returns null if unknown.
     /// </summary>
     internal static List<string>? BuildHelp(string? arg, bool radio, Layout lay, Translate tr)
     {
@@ -319,17 +438,20 @@ internal static class ArcOutput
         string name = (arg ?? "").Trim().ToLowerInvariant();
         if (name.Length == 0)
         {
-            var rows = new List<Cell[]>();
+            var rows = new List<Row>();
             foreach (var topic in Topics)
             {
-                rows.Add(new Cell[] { tr("arc.help.topic." + topic.Id), string.Join(" ", topic.Commands) });
+                var commands = new List<string>();
+                foreach (string command in topic.Commands)
+                {
+                    commands.Add(prefix + command);
+                }
+
+                rows.Add(Row.Of(tr("arc.help.topic." + topic.Id), string.Join(", ", commands)));
             }
 
-            var lines = ArcStatusFormat.Table(
-                tr("arc.help.title"),
-                new Cell[] { tr("arc.col.topic"), tr("arc.col.commands") },
-                rows,
-                lay);
+            var lines = ArcStatusFormat.Title(tr("arc.help.title"), lay);
+            lines.AddRange(ArcStatusFormat.Group(null, rows, lay));
             lines.AddRange(ArcStatusFormat.Wrapped(tr(radio ? "arc.help.footer.radio" : "arc.help.footer"), ArcStatusFormat.Tone.Normal, lay));
             return lines;
         }
@@ -339,17 +461,13 @@ internal static class ArcOutput
             string label = tr("arc.help.topic." + topic.Id).Trim().ToLowerInvariant();
             if ((topic.Id == name || label == name) && !IsCommand(name))
             {
-                var rows = new List<Cell[]>();
+                var rows = new List<Row>();
                 foreach (string command in topic.Commands)
                 {
-                    rows.Add(new Cell[] { prefix + command, tr("arc.help." + command + ".brief") });
+                    rows.Add(Row.Of(prefix + command, tr("arc.help." + command + ".brief")));
                 }
 
-                return ArcStatusFormat.Table(
-                    tr("arc.help.topic." + topic.Id),
-                    new Cell[] { tr("arc.col.command"), tr("arc.col.what") },
-                    rows,
-                    lay);
+                return ArcStatusFormat.Group(tr("arc.help.topic." + topic.Id), rows, lay);
             }
         }
 
@@ -358,10 +476,10 @@ internal static class ArcOutput
             return null;
         }
 
-        var detail = new List<Cell[]>();
+        var detail = new List<Row>();
         if (name == "help")
         {
-            detail.Add(new Cell[] { tr("arc.col.about"), tr(radio ? "arc.help.help.radio" : "arc.help.help") });
+            detail.Add(Row.Of(tr("arc.lbl.description"), tr(radio ? "arc.help.help.radio" : "arc.help.help")));
         }
         else
         {
@@ -373,17 +491,13 @@ internal static class ArcOutput
             }
 
             var p = ("p", prefix);
-            detail.Add(new Cell[] { tr("arc.col.about"), desc });
-            detail.Add(new Cell[] { tr("arc.col.usage"), tr("arc.help." + name + ".usage", p) });
-            detail.Add(new Cell[] { tr("arc.col.example"), tr("arc.help." + name + ".example", p) });
-            detail.Add(new Cell[] { tr("arc.col.values"), tr("arc.help." + name + ".values") });
+            detail.Add(Row.Of(tr("arc.lbl.description"), desc));
+            detail.Add(Row.Of(tr("arc.lbl.usage"), tr("arc.help." + name + ".usage", p)));
+            detail.Add(Row.Of(tr("arc.lbl.example"), tr("arc.help." + name + ".example", p)));
+            detail.Add(Row.Of(tr("arc.lbl.values"), tr("arc.help." + name + ".values")));
         }
 
-        return ArcStatusFormat.Table(
-            prefix + name,
-            new Cell[] { tr("arc.col.item"), tr("arc.col.text") },
-            detail,
-            lay);
+        return ArcStatusFormat.Group(prefix + name, detail, lay);
     }
 
     private static bool IsCommand(string name)
@@ -402,8 +516,9 @@ internal static class ArcOutput
     // ----- log -----
 
     /// <summary>
-    /// The newest events as a Time / Event table. Events wrap, so older rows
-    /// are dropped (with a notice) until the output is within the line target.
+    /// The newest events, one "time : event" line each (long events wrap).
+    /// Older events are dropped (with a notice) until the output is within
+    /// the line target.
     /// </summary>
     internal static List<string> BuildLog(IReadOnlyList<(string Time, string Text)> entries, Layout lay, Translate tr)
     {
@@ -411,18 +526,14 @@ internal static class ArcOutput
         List<string> lines;
         while (true)
         {
-            var rows = new List<Cell[]>();
+            var rows = new List<Row>();
             for (int i = first; i < entries.Count; i++)
             {
-                rows.Add(new Cell[] { entries[i].Time, entries[i].Text });
+                rows.Add(Row.Of(entries[i].Time, entries[i].Text));
             }
 
-            lines = ArcStatusFormat.Table(
-                null,
-                new Cell[] { tr("arc.col.time"), tr("arc.col.event") },
-                rows,
-                lay);
-            // Keep one line for the "showing the last n" notice and one spare.
+            lines = ArcStatusFormat.Group(tr("arc.lbl.log"), rows, lay);
+            // Keep room for the "showing the last n" notice.
             if (lines.Count <= ArcStatusFormat.TargetMaxLines - 2 || entries.Count - first <= 1)
             {
                 break;

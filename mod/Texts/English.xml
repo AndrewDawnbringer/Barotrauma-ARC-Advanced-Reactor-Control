@@ -209,21 +209,14 @@
   <arc.help.log.values>An optional count from 1 to 50. Default: 10.</arc.help.log.values>
   <arc.status.title>ARC STATUS</arc.status.title>
   <arc.help.title>ARC HELP</arc.help.title>
-  <arc.tabletest.title>ARC TABLE TEST</arc.tabletest.title>
-  <arc.tabletest.note>Fixed alignment sample.&#10;The font is vanilla monospace (UseMonospaceFont).&#10;The Terminal prefixes every line with "ARC&gt; ".</arc.tabletest.note>
   <arc.lbl.control>Control</arc.lbl.control>
   <arc.lbl.reactor>Reactor</arc.lbl.reactor>
   <arc.lbl.reactors>Reactors</arc.lbl.reactors>
-  <arc.lbl.rods>Rods</arc.lbl.rods>
-  <arc.lbl.terminal>Terminal</arc.lbl.terminal>
   <arc.lbl.batteries>Batteries</arc.lbl.batteries>
-  <arc.lbl.field>Field</arc.lbl.field>
-  <arc.lbl.value>Value</arc.lbl.value>
   <arc.lbl.master>Master switch</arc.lbl.master>
   <arc.lbl.mode>Mode</arc.lbl.mode>
   <arc.lbl.hp>Heat protection</arc.lbl.hp>
   <arc.lbl.autorestart>Auto restart</arc.lbl.autorestart>
-  <arc.lbl.power>Power</arc.lbl.power>
   <arc.lbl.lock>Protection lock</arc.lbl.lock>
   <arc.lbl.limit>Output limit</arc.lbl.limit>
   <arc.lbl.temperature>Temperature</arc.lbl.temperature>
@@ -231,7 +224,6 @@
   <arc.lbl.turbine>Turbine</arc.lbl.turbine>
   <arc.lbl.fuel>Fuel</arc.lbl.fuel>
   <arc.lbl.condition>Condition</arc.lbl.condition>
-  <arc.lbl.connection>Connection</arc.lbl.connection>
   <arc.lbl.wiring>Missing wires</arc.lbl.wiring>
   <arc.lbl.battery>Management</arc.lbl.battery>
   <arc.lbl.prio>Priority</arc.lbl.prio>
@@ -241,17 +233,17 @@
   <arc.lbl.othergrid>separate grid</arc.lbl.othergrid>
   <arc.lbl.unit.c>C</arc.lbl.unit.c>
   <arc.lbl.rod>Rod {r}</arc.lbl.rod>
+  <arc.lbl.termpower>Terminal power</arc.lbl.termpower>
+  <arc.lbl.termcond>Terminal condition</arc.lbl.termcond>
+  <arc.lbl.fuelrods>Fuel rods</arc.lbl.fuelrods>
+  <arc.lbl.description>Description</arc.lbl.description>
+  <arc.lbl.usage>Usage</arc.lbl.usage>
+  <arc.lbl.example>Example</arc.lbl.example>
+  <arc.lbl.values>Values</arc.lbl.values>
+  <arc.lbl.log>Event log</arc.lbl.log>
   <arc.fuel.rod.ok>OK, condition {x}%</arc.fuel.rod.ok>
   <arc.fuel.rod.low>LOW, condition {x}%</arc.fuel.rod.low>
   <arc.fuel.rod.empty>empty</arc.fuel.rod.empty>
-  <arc.help.table.desc>Same as status. Kept so the old habit still works.</arc.help.table.desc>
-  <arc.help.table.usage>{p}table</arc.help.table.usage>
-  <arc.help.table.example>{p}table</arc.help.table.example>
-  <arc.help.table.values>No parameters.</arc.help.table.values>
-  <arc.help.tabletest.desc>Prints a fixed ASCII alignment and colour sample, then the width ruler.</arc.help.tabletest.desc>
-  <arc.help.tabletest.usage>{p}tabletest</arc.help.tabletest.usage>
-  <arc.help.tabletest.example>{p}tabletest</arc.help.tabletest.example>
-  <arc.help.tabletest.values>No parameters.</arc.help.tabletest.values>
   <arc.tag.warning>[WARNING]</arc.tag.warning>
   <arc.tag.alert>[ALERT]</arc.tag.alert>
   <arc.output.cut>... output cut at the line limit.</arc.output.cut>
@@ -260,36 +252,7 @@
   <arc.val.auto>auto</arc.val.auto>
   <arc.val.manual>manual</arc.val.manual>
   <arc.val.ok>ok</arc.val.ok>
-  <arc.val.nopower>none</arc.val.nopower>
-  <arc.val.same>same</arc.val.same>
-  <arc.val.other>other</arc.val.other>
-  <arc.col.master>Master</arc.col.master>
-  <arc.col.mode>Mode</arc.col.mode>
-  <arc.col.hp>HeatP</arc.col.hp>
-  <arc.col.restart>Restart</arc.col.restart>
-  <arc.col.power>Power</arc.col.power>
-  <arc.col.term>Term</arc.col.term>
-  <arc.col.reactor>#</arc.col.reactor>
-  <arc.col.temp>Temp</arc.col.temp>
-  <arc.col.fission>Fis</arc.col.fission>
-  <arc.col.turbine>Turb</arc.col.turbine>
-  <arc.col.fuel>Fuel</arc.col.fuel>
-  <arc.col.cond>Cond</arc.col.cond>
-  <arc.col.battery>Battery</arc.col.battery>
-  <arc.col.charge>Charge</arc.col.charge>
-  <arc.col.grid>Grid</arc.col.grid>
-  <arc.col.topic>Topic</arc.col.topic>
-  <arc.col.commands>Commands</arc.col.commands>
-  <arc.col.command>Command</arc.col.command>
-  <arc.col.what>What</arc.col.what>
-  <arc.col.about>About</arc.col.about>
-  <arc.col.usage>Usage</arc.col.usage>
-  <arc.col.example>Example</arc.col.example>
-  <arc.col.values>Values</arc.col.values>
-  <arc.col.item>Item</arc.col.item>
-  <arc.col.text>Text</arc.col.text>
-  <arc.col.time>Time</arc.col.time>
-  <arc.col.event>Event</arc.col.event>
+  <arc.val.nopower>no power</arc.val.nopower>
   <arc.help.topic.control>control</arc.help.topic.control>
   <arc.help.topic.safety>safety</arc.help.topic.safety>
   <arc.help.topic.access>access</arc.help.topic.access>
@@ -300,8 +263,6 @@
   <arc.log.trimmed>Showing the last {shown} of {total} events (line limit).</arc.log.trimmed>
   <arc.help.help.brief>List the commands, or describe one.</arc.help.help.brief>
   <arc.help.status.brief>Show ARC, reactors, rods, batteries.</arc.help.status.brief>
-  <arc.help.table.brief>Same as status (kept for habit).</arc.help.table.brief>
-  <arc.help.tabletest.brief>Alignment and colour sample, ruler.</arc.help.tabletest.brief>
   <arc.help.on.brief>Turn ARC on (default off).</arc.help.on.brief>
   <arc.help.off.brief>Turn ARC off; unlocks the console.</arc.help.off.brief>
   <arc.help.auto.brief>Automatic mode (default).</arc.help.auto.brief>
